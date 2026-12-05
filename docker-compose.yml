@@ -1,7 +1,8 @@
 services:
   kerrang:
-    build: .
-    image: kerrang-tv-00s:latest
+    # Published by GitHub Actions on every push to main. To build from this
+    # checkout instead, see docker-compose.build.yml.
+    image: ghcr.io/nikorag/kerrangtv:latest
     container_name: kerrang-tv-00s
     restart: unless-stopped
     ports:

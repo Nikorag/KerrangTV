@@ -5,7 +5,10 @@
 ### Docker Compose (recommended)
 
 ```bash
-docker compose up -d --build        # build and start
+docker compose up -d                # pull the published image and start
+docker compose pull && docker compose up -d      # update to the newest image
+# build from this checkout instead of pulling:
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 docker compose logs -f              # structured JSON logs
 docker compose down                 # stop (data is kept in the kerrang-data volume)
 ```

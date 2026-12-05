@@ -12,7 +12,8 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-green" /></a>
   <a href="https://ko-fi.com/nikorag"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=ko-fi&logoColor=white" /></a>
-  <img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" />
+  <a href="https://github.com/Nikorag/KerrangTV/actions/workflows/docker.yml"><img alt="Docker image build" src="https://img.shields.io/github/actions/workflow/status/Nikorag/KerrangTV/docker.yml?branch=main&label=image" /></a>
+  <a href="https://github.com/Nikorag/KerrangTV/pkgs/container/kerrangtv"><img alt="Docker image on GHCR" src="https://img.shields.io/badge/ghcr.io-kerrangtv-2496ed?logo=docker&logoColor=white" /></a>
   <img alt="Python 3.13" src="https://img.shields.io/badge/python-3.13-3776ab?logo=python&logoColor=white" />
   <img alt="aiohttp" src="https://img.shields.io/badge/aiohttp-2c5bb4?logo=aiohttp&logoColor=white" />
   <img alt="FFmpeg" src="https://img.shields.io/badge/FFmpeg-007808?logo=ffmpeg&logoColor=white" />
@@ -79,7 +80,7 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 - **Background availability checks.** A few videos are checked every ten minutes, gently, and anything that has gone is pulled from the upcoming schedule.
 - **A web control room.** See what is on, what is next, who is watching, CPU and memory. Skip a video, edit the library, change any setting. Works on a phone.
 - **Guide included.** XMLTV with continuous blocks titled "Non Stop Kerrang TV", "Non Stop Scuzz" and "Non Stop P-Rock", covering the next 48 hours and generated on every request so it never goes stale.
-- **Docker first.** One `docker compose up -d`, a health check, graceful shutdown, structured JSON logs and a volume for your data.
+- **Docker first.** A ready-made multi-arch image on GHCR, one `docker compose up -d`, a health check, graceful shutdown, structured JSON logs and a volume for your data.
 
 ## Requirements
 
@@ -90,14 +91,33 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 
 ## Install
 
-There is no published image yet, so the container is built from source. It takes a couple of minutes the first time.
+Kerrang! TV 00s is published as a multi-arch (amd64 and arm64) image on the GitHub Container Registry: **`ghcr.io/nikorag/kerrangtv`**. It is rebuilt on every push to `main`. You don't need to clone the repository or build anything.
 
 ### Docker Compose (recommended)
 
+Save this as `docker-compose.yml` in an empty folder (or copy [`docker-compose.yml`](docker-compose.yml) from this repo, which adds resource limits and log rotation):
+
+```yaml
+services:
+  kerrang:
+    image: ghcr.io/nikorag/kerrangtv:latest
+    container_name: kerrang-tv-00s
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=Europe/London
+    volumes:
+      - kerrang-data:/data
+
+volumes:
+  kerrang-data:
+```
+
+Then start it:
+
 ```sh
-git clone https://github.com/Nikorag/KerrangTV.git kerrang-tv-00s
-cd kerrang-tv-00s
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open **http://localhost:8080**. The library is loaded on first start and all three channels are already on air.
@@ -112,13 +132,36 @@ Open **http://localhost:8080**. The library is loaded on first start and all thr
 
 Quick test without any IPTV software: `vlc http://<host>:8080/stream.ts` or `mpv http://<host>:8080/stream/scuzz.ts`.
 
+### Docker run
+
+```sh
+docker run -d --name kerrang-tv-00s --restart unless-stopped \
+  -p 8080:8080 -e TZ=Europe/London -v kerrang-data:/data \
+  ghcr.io/nikorag/kerrangtv:latest
+```
+
+### Image tags
+
+| Tag | What it is |
+|---|---|
+| `latest` | The newest build of `main` |
+| `sha-<commit>` | One specific commit, if you want to pin or roll back |
+
+### Build from source
+
+```sh
+git clone https://github.com/Nikorag/KerrangTV.git kerrang-tv-00s
+cd kerrang-tv-00s
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
 ### Environment variables
 
-Copy [`.env.example`](.env.example) to `.env` next to `docker-compose.yml` and edit it.
+Set these in the `environment:` section of your Compose file. If you use the Compose file from this repo, copy [`.env.example`](.env.example) to `.env` next to it and edit that instead.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `KERRANG_PORT` | `8080` | Host port |
+| `KERRANG_PORT` | `8080` | Host port (repo Compose file only; otherwise change the left side of `ports:`) |
 | `TZ` | `Europe/London` | Container time zone (logs). Themed-block times use the time zone set in the UI |
 | `PUBLIC_URL` | *(empty)* | Base URL written into the playlist and guide. Empty means it is taken from the request |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Password for the control room and API. The playlist, guide and streams are never password protected, because players cannot log in |
@@ -128,13 +171,13 @@ Copy [`.env.example`](.env.example) to `.env` next to `docker-compose.yml` and e
 | `SEED_LIBRARY` | `true` | Load the bundled library on first start |
 | `BUILTIN_IDENT` | `true` | Generate a simple ident from each channel's logo on first start |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING` |
-| `KERRANG_CPUS` / `KERRANG_MEM` | `3` / `1g` | Container limits, sized for all three channels being watched at once |
+| `KERRANG_CPUS` / `KERRANG_MEM` | `3` / `1g` | Container limits, sized for all three channels being watched at once (repo Compose file only) |
 
 ### Update
 
 ```sh
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 Your library, schedule and settings live in the `kerrang-data` volume and are kept. Anyone watching is disconnected for a few seconds while the container restarts.

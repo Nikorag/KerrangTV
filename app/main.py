@@ -13,6 +13,7 @@ from aiohttp import web
 from . import __version__, ident
 from .config import Config
 from .db import Database, open_db
+from .oidc import Oidc
 from .library import Library
 from .logsetup import setup as setup_logging
 from .scheduler import Scheduler
@@ -229,13 +230,14 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     primary = channels[PRIMARY]
     limiter = RateLimiter(db)
     auth = AuthService(db, cfg, limiter)
+    oidc = Oidc(cfg, lambda: auth.secret)
     audience = Audience(db, cfg, base, channels, auth, limiter)
     for ch in channels.values():
         ch.broadcaster.audience = audience
     # "settings" / "sched" / "broadcaster" are the primary channel's, kept for single-channel callers
     app.update(cfg=cfg, db=db, settings=settings, yt=yt, lib=lib, channels=channels, caps=caps,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
-               sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, audience=audience)
+               sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, oidc=oidc, audience=audience)
     setup_routes(app)
     setup_admin_routes(app)
     app.on_startup.append(_startup)

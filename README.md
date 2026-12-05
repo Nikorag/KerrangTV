@@ -76,6 +76,7 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 - **Station logo and now-playing caption.** Logo top-right with configurable size, position and opacity. Artist and title bottom-left for a few seconds at the start of each music video.
 - **Audience interaction.** Viewers scan a QR code on screen to vote on what plays next, text the studio from a Nokia-style web page (messages scroll across a retro ticker once you approve them) and request songs or artists. Everything is moderated from the control room and never interrupts playback. See [docs/AUDIENCE.md](docs/AUDIENCE.md).
 - **Login-protected control room.** Scrypt-hashed accounts, sessions, CSRF protection and login throttling. No default password.
+- **Single sign-on.** Optional OpenID Connect login (Keycloak, Authentik, Google, Entra and others) with an explicit allow-list. See [docs/OIDC.md](docs/OIDC.md).
 - **Still-image finder.** *Library → Find still images* checks a few frames of each music video and lists the ones that are only an album cover or a still picture, so you can delete them in one go.
 - **Sensible rotation.** No repeats within a window you choose, artist separation, an ident after every few videos, year weighting, and optional themed blocks such as a nu-metal hour on Friday night.
 - **Light.** One container and one Python process. An encoder runs only for a channel somebody is watching, at roughly 0.6 to 0.75 of a CPU core each. Idle cost is about 0% CPU and 100 MB of RAM. No GPU needed.
@@ -172,6 +173,7 @@ Set these in the `environment:` section of your Compose file. If you use the Com
 | `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (or `DB_PASSWORD_FILE`), `DB_SSLMODE`, `DB_SCHEMA` | *(empty)* | Store everything in PostgreSQL instead of the SQLite file. Empty means SQLite. See [docs/POSTGRES.md](docs/POSTGRES.md) |
 | `API_KEY` | *(generated)* | Key required as `?apikey=` on the playlist, guide and streams. Empty means one is generated on first start and kept in the data volume |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Create the first administrator on first start. Leave `ADMIN_PASSWORD` empty to use the one-time token in the logs at `/setup` instead. The playlist, guide and streams are never password protected, because players cannot log in |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ALLOWED_EMAILS` / `_DOMAINS` / `_SUBJECTS` / `_GROUPS`, `OIDC_ONLY` | *(empty)* | Optional single sign-on for the control room. Off unless an issuer, client and at least one allow rule are set. See [docs/OIDC.md](docs/OIDC.md) |
 | `AUDIENCE_PUBLIC_URL` | *(empty)* | Public https address put into the on-screen QR codes. Must be reachable from viewers' phones |
 | `SECRET_KEY` | *(generated)* | Key for hashing viewer identifiers. Generated once and kept in the database when empty |
 | `TRUST_PROXY` / `COOKIE_SECURE` | `auto` / `auto` | Behind a reverse proxy or Cloudflare Tunnel, see [docs/AUDIENCE.md](docs/AUDIENCE.md#reverse-proxy-and-cloudflare-tunnel) |
@@ -321,6 +323,7 @@ Nothing is sent anywhere except requests to YouTube: looking up videos, checking
 | The guide does not line up with a channel | Check the channel's ID in *Settings* matches the `tvg-id` your IPTV app has stored |
 | Forgot the control room password | `docker exec -it kerrang-tv-00s python -m app.admin reset-password USERNAME` |
 | No QR code on screen, or it opens the wrong address | The QR only shows with the artist/title caption (or always, if you set *QR shown* to `always`). *Audience → Overview* explains other causes. Set `AUDIENCE_PUBLIC_URL`. Graphics need `overlay` mode |
+| No single sign-on button, or sign-in is refused | The log has an `OIDC sign-in is switched off:` line naming the problem. Register `https://<address>/auth/oidc/callback` with the provider. See [docs/OIDC.md](docs/OIDC.md#troubleshooting) |
 | Lots of videos marked unavailable at once | YouTube is rate limiting. Checks pause on their own; set `YTDLP_COOKIES` if YouTube keeps asking for a sign-in |
 
 More in [docs/OPERATIONS.md](docs/OPERATIONS.md#troubleshooting).
@@ -350,6 +353,7 @@ The suite covers scheduling rules over a 240-item library, the three channels an
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, the alternatives considered and why, and the limits
 - [docs/AUDIENCE.md](docs/AUDIENCE.md): the login, voting, text-in, requests, QR codes, moderation, privacy and the audience API
+- [docs/OIDC.md](docs/OIDC.md): single sign-on with OpenID Connect
 - [docs/POSTGRES.md](docs/POSTGRES.md): using PostgreSQL instead of SQLite, moving an existing install across, and its limits
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): tuning, troubleshooting, backups and restore, Kubernetes
 

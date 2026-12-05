@@ -399,7 +399,7 @@ async function refresh(){try{await loadStatus();const a=active();if(a==="library
 async function authInit(){
   const st=await (await fetch("/api/auth/state",{credentials:"same-origin"})).json();
   if(!st.authenticated){location.replace(st.setup_required?"/setup":"/login");throw new Error("signed out")}
-  CSRF=st.csrf;ME=st.username;$("#who").textContent=ME}
+  CSRF=st.csrf;ME=st.username;$("#who").textContent=ME;if(st.sso)$("#pw-btn").style.display="none"}
 $("#logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST"})}catch(e){}location.replace("/login")};
 $("#pw-btn").onclick=()=>{$("#pw-form").reset();$("#pw-err").textContent="";$("#pw-dlg").showModal()};
 $("#pw-cancel").onclick=()=>$("#pw-dlg").close();

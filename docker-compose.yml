@@ -34,6 +34,17 @@ services:
       # empty to use the one-time setup token in the logs instead.
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD-admin}
+      # Optional single sign-on for the control room (docs/OIDC.md). Off unless an
+      # issuer, client and at least one allow rule are set.
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
+      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      OIDC_ALLOWED_SUBJECTS: ${OIDC_ALLOWED_SUBJECTS:-}
+      OIDC_ALLOWED_GROUPS: ${OIDC_ALLOWED_GROUPS:-}
+      OIDC_ONLY: ${OIDC_ONLY:-false}
+      OIDC_NAME: ${OIDC_NAME:-Single sign-on}
       # Signs viewer identifiers; generated once and kept in the database when empty.
       SECRET_KEY: ${SECRET_KEY:-}
       # Behind a reverse proxy / Cloudflare Tunnel: true trusts X-Forwarded-For.

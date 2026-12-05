@@ -223,13 +223,37 @@ class AuthService:
             log.warning("login failed", extra={"user": key[:32], "client": ip_hash[:8]})
             raise AuthError("wrong username or password", 401)
         self.limiter.clear(user_bucket)
+        return self.start_session(row["id"], row["username"])
+
+    def start_session(self, user_id: int, username: str) -> tuple[str, dict]:
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
         now = self.clock()
         self.db.x("INSERT INTO sessions(id, user_id, csrf, created_at, expires_at) VALUES(?,?,?,?,?)",
-                  (_sha(token), row["id"], csrf, now, now + self.cfg.session_hours * 3600))
-        self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, row["id"]))
-        log.info("login", extra={"user": row["username"]})
-        return token, {"username": row["username"], "csrf": csrf, "expires_at": now + self.cfg.session_hours * 3600}
+                  (_sha(token), user_id, csrf, now, now + self.cfg.session_hours * 3600))
+        self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, user_id))
+        log.info("login", extra={"user": username})
+        return token, {"username": username, "csrf": csrf, "expires_at": now + self.cfg.session_hours * 3600}
+
+    def sso_user(self, link: str, display: str) -> tuple[int, str]:
+        """The account for an OIDC identity, created on first sign-in. `link` identifies the person (issuer + subject);
+        the username is only a label (`oidc:alice@example.com`) and is kept in step with the provider."""
+        name = "oidc:" + display
+        row = self.db.one("SELECT id, username FROM users WHERE pw_hash=?", (link,))
+        if row:
+            if row["username"] != name and not self.db.one("SELECT 1 FROM users WHERE lower(username)=lower(?) AND id<>?",
+                                                           (name, row["id"])):
+                self.db.x("UPDATE users SET username=? WHERE id=?", (name, row["id"]))
+                return row["id"], name
+            return row["id"], row["username"]
+        if self.db.one("SELECT 1 FROM users WHERE lower(username)=lower(?)", (name,)):
+            name = f"{name[:50]}#{link[-6:]}"                       # same label, different person
+        cur = self.db.x("INSERT INTO users(username, pw_hash, created_at) VALUES(?,?,?)", (name, link, self.clock()))
+        log.info("admin user created through single sign-on", extra={"user": name})
+        return int(cur.lastrowid or 0), name
+
+    def is_sso(self, user_id: int) -> bool:
+        row = self.db.one("SELECT pw_hash FROM users WHERE id=?", (user_id,))
+        return bool(row) and str(row["pw_hash"]).startswith("!oidc|")
 
     def session(self, token: str | None) -> dict | None:
         if not token:

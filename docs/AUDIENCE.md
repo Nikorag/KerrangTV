@@ -53,6 +53,8 @@ docker exec -it kerrang-tv-00s python -m app.admin delete-user alice
 
 Set `ADMIN_NEW_PASSWORD` to supply the password without a prompt.
 
+**Single sign-on.** Administrators can also sign in through OpenID Connect: see [OIDC.md](OIDC.md).
+
 How it is protected:
 
 - Passwords are hashed with **scrypt** and a per-user salt. They are never logged or returned.

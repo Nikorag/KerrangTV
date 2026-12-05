@@ -44,7 +44,7 @@ async def test_streams_playlist_and_login_page_stay_public(anon):
         assert (await anon.get(path)).status == 200, path
     assert (await anon.head("/stream/prock.ts")).status == 200
     st = await (await anon.get("/api/auth/state")).json()
-    assert st == {"setup_required": False, "authenticated": False, "password_min_length": 10}
+    assert st == {"setup_required": False, "authenticated": False, "password_min_length": 10, "oidc": None, "password_login": True}
 
 
 async def test_login_wrong_credentials_and_success_sets_a_hardened_cookie(anon):

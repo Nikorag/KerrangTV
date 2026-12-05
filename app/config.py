@@ -43,6 +43,21 @@ class Config:
     db_password: str = ""
     db_sslmode: str = ""
     db_schema: str = ""            # optional PostgreSQL schema (search_path) to keep the tables in
+    oidc_issuer: str = ""          # OpenID Connect provider (its discovery document is {issuer}/.well-known/openid-configuration)
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_redirect_url: str = ""    # https://tv.example.com/auth/oidc/callback ; empty = derived from PUBLIC_URL or the request
+    oidc_name: str = "Single sign-on"
+    oidc_allowed_emails: str = ""  # who may sign in (any one rule is enough); with none set OIDC stays off
+    oidc_allowed_domains: str = ""
+    oidc_allowed_subjects: str = ""
+    oidc_allowed_groups: str = ""
+    oidc_groups_claim: str = "groups"
+    oidc_require_verified_email: bool = True
+    oidc_only: bool = False        # no username/password sign-in at all
+    oidc_allow_http: bool = False  # allow a non-loopback http:// issuer (testing only)
+    oidc_client_auth: str = "basic"   # basic | post
     api_key: str = ""             # required as ?apikey= on the playlist, guide and streams; empty = generated on first run
     admin_user: str = ""
     admin_password: str = ""
@@ -84,6 +99,21 @@ class Config:
             db_password=_secret("DB_PASSWORD"),
             db_sslmode=os.environ.get("DB_SSLMODE", "").strip(),
             db_schema=os.environ.get("DB_SCHEMA", "").strip(),
+            oidc_issuer=os.environ.get("OIDC_ISSUER", "").strip().rstrip("/"),
+            oidc_client_id=os.environ.get("OIDC_CLIENT_ID", "").strip(),
+            oidc_client_secret=_secret("OIDC_CLIENT_SECRET"),
+            oidc_scopes=os.environ.get("OIDC_SCOPES", "openid profile email").strip() or "openid profile email",
+            oidc_redirect_url=os.environ.get("OIDC_REDIRECT_URL", "").strip(),
+            oidc_name=os.environ.get("OIDC_NAME", "Single sign-on").strip() or "Single sign-on",
+            oidc_allowed_emails=os.environ.get("OIDC_ALLOWED_EMAILS", ""),
+            oidc_allowed_domains=os.environ.get("OIDC_ALLOWED_DOMAINS", ""),
+            oidc_allowed_subjects=os.environ.get("OIDC_ALLOWED_SUBJECTS", ""),
+            oidc_allowed_groups=os.environ.get("OIDC_ALLOWED_GROUPS", ""),
+            oidc_groups_claim=os.environ.get("OIDC_GROUPS_CLAIM", "groups").strip() or "groups",
+            oidc_require_verified_email=_bool("OIDC_REQUIRE_VERIFIED_EMAIL", True),
+            oidc_only=_bool("OIDC_ONLY", False),
+            oidc_allow_http=_bool("OIDC_ALLOW_HTTP", False),
+            oidc_client_auth=os.environ.get("OIDC_CLIENT_AUTH", "basic").strip().lower() or "basic",
             api_key=os.environ.get("API_KEY", "").strip(),
             admin_user=os.environ.get("ADMIN_USER", ""),
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),

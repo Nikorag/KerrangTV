@@ -12,6 +12,9 @@
   <img src="/logo.png" alt="" class="logo">
   <h1 id="title">Control Room</h1>
   <p id="lead" class="dim"></p>
+  <p id="why" class="err" role="alert"></p>
+  <a id="sso" class="sso" href="/auth/oidc/login" hidden></a>
+  <p id="or" class="dim small" hidden>or sign in with a password</p>
   <form id="form" autocomplete="on">
     <label id="tokenRow" hidden>Setup token<input id="token" type="text" autocomplete="off" spellcheck="false"></label>
     <label>Username<input id="username" type="text" autocomplete="username" required minlength="3" maxlength="64"></label>

@@ -17,3 +17,6 @@ button{width:100%;margin-top:6px;background:var(--acc);border:0;color:#000;font:
 button:disabled{opacity:.5;cursor:default}
 .err{color:var(--bad);min-height:1.3em;margin:0 0 6px;font-size:13.5px}
 [hidden]{display:none!important}
+.sso{display:block;text-align:center;text-decoration:none;background:var(--acc);color:#000;font-weight:700;border-radius:4px;padding:10px;margin-bottom:10px}
+.sso:hover{filter:brightness(1.08)}
+#or{text-align:center;margin:0 0 12px}

@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from aiohttp import web
 
 from .auth import COOKIE, AuthError, AuthService, client_ip, is_private
+from .oidc import COOKIE as OIDC_COOKIE, LOGIN_TTL, OidcError
 
 log = logging.getLogger("auth")
 PUBLIC_DIR = Path(__file__).parent / "public"
 
 # Reachable without a session. Everything else - the control room, /api/*, /static/ - needs one.
 OPEN_PATHS = {"/playlist.m3u", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png",
-              "/login", "/setup", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/favicon.ico"}
+              "/login", "/setup", "/auth/oidc/login", "/auth/oidc/callback", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/favicon.ico"}
 # Players cannot log in (streams, logos); /api/v1/public, /i/, /v/ and /p/ are the audience's.
 OPEN_PREFIXES = ("/stream/", "/logo/", "/api/v1/public/", "/i/", "/v/", "/p/")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -145,17 +146,27 @@ def _fail(e: AuthError) -> web.Response:
 async def api_state(request: web.Request) -> web.Response:
     auth: AuthService = request.app["auth"]
     sess = request["session"]
-    out = {"setup_required": auth.user_count() == 0, "authenticated": sess is not None,
-           "password_min_length": request.app["cfg"].password_min_length}
+    cfg, oidc = request.app["cfg"], request.app["oidc"]
+    out = {"setup_required": auth.user_count() == 0 and not (oidc.enabled and cfg.oidc_only), "authenticated": sess is not None,
+           "password_min_length": cfg.password_min_length,
+           "password_login": not (oidc.enabled and cfg.oidc_only),
+           "oidc": {"name": cfg.oidc_name, "url": "/auth/oidc/login"} if oidc.enabled else None}
     if sess:
-        out.update(username=sess["username"], csrf=sess["csrf"], expires_at=sess["expires_at"])
+        out.update(username=sess["username"], csrf=sess["csrf"], expires_at=sess["expires_at"],
+                   sso=auth.is_sso(sess["user_id"]))
     return web.json_response(out)
+
+
+def _password_login_off(request: web.Request) -> bool:
+    return bool(request.app["oidc"].enabled and request.app["cfg"].oidc_only)
 
 
 async def api_login(request: web.Request) -> web.Response:
     auth: AuthService = request.app["auth"]
     if not _origin_ok(request):
         return deny(request, 403, "cross-origin request refused")
+    if _password_login_off(request):
+        return deny(request, 403, "password sign-in is switched off: use single sign-on")
     try:
         data = await _json(request)
         ip_hash = auth.mac("ip", client_ip(request, request.app["cfg"]))
@@ -171,6 +182,8 @@ async def api_setup(request: web.Request) -> web.Response:
     auth: AuthService = request.app["auth"]
     if not _origin_ok(request):
         return deny(request, 403, "cross-origin request refused")
+    if _password_login_off(request):
+        return deny(request, 403, "password sign-in is switched off: use single sign-on")
     try:
         data = await _json(request)
         ip = client_ip(request, request.app["cfg"])
@@ -195,6 +208,8 @@ async def api_password(request: web.Request) -> web.Response:
     auth: AuthService = request.app["auth"]
     sess = request["session"]
     try:
+        if auth.is_sso(sess["user_id"]):
+            raise AuthError("this account signs in through single sign-on; change the password with your provider")
         data = await _json(request)
         if not auth.verify_user(sess["user_id"], str(data.get("current", ""))):
             raise AuthError("current password is wrong", 403)
@@ -202,6 +217,70 @@ async def api_password(request: web.Request) -> web.Response:
     except AuthError as e:
         return _fail(e)
     return web.json_response({"ok": True})
+
+
+# ----------------------------------------------------------- OIDC sign-in ---
+def _redirect_uri(request: web.Request) -> str:
+    cfg = request.app["cfg"]
+    if cfg.oidc_redirect_url:
+        return cfg.oidc_redirect_url
+    from .web import base_url                     # same address logic as the playlist: PUBLIC_URL, else the request's
+    return base_url(request) + "/auth/oidc/callback"
+
+
+def _sso_failed(request: web.Request, msg: str) -> web.Response:
+    resp = web.HTTPFound("/login?" + urlencode({"error": msg}))
+    resp.del_cookie(OIDC_COOKIE, path="/auth/oidc")
+    raise resp
+
+
+def _sso_throttled(request: web.Request) -> bool:
+    auth: AuthService = request.app["auth"]
+    ip = auth.mac("ip", client_ip(request, request.app["cfg"]))
+    return auth.limiter.hit(f"oidc:ip:{ip}", 30, 600) > 0
+
+
+async def oidc_login(request: web.Request) -> web.Response:
+    oidc = request.app["oidc"]
+    if not oidc.enabled:
+        raise web.HTTPNotFound(text="single sign-on is not configured")
+    if _sso_throttled(request):
+        return _sso_failed(request, "Too many sign-in attempts. Try again in a few minutes.")
+    try:
+        url, cookie = await oidc.begin(_redirect_uri(request))
+    except OidcError as e:
+        log.error("OIDC begin failed: %s", e)
+        return _sso_failed(request, e.public)
+    resp = web.HTTPFound(url)
+    resp.set_cookie(OIDC_COOKIE, cookie, max_age=LOGIN_TTL, httponly=True, samesite="Lax", secure=is_https(request),
+                    path="/auth/oidc")
+    raise resp
+
+
+async def oidc_callback(request: web.Request) -> web.Response:
+    app = request.app
+    oidc, auth = app["oidc"], app["auth"]
+    if not oidc.enabled:
+        raise web.HTTPNotFound(text="single sign-on is not configured")
+    if _sso_throttled(request):
+        return _sso_failed(request, "Too many sign-in attempts. Try again in a few minutes.")
+    try:
+        claims = await oidc.finish(dict(request.query), request.cookies.get(OIDC_COOKIE))
+        rule = oidc.authorize(claims)
+        user_id, username = auth.sso_user(oidc.link(str(claims["sub"])), oidc.display_name(claims))
+        token, _info = auth.start_session(user_id, username)
+    except OidcError as e:
+        log.warning("OIDC sign-in refused: %s", e)
+        return _sso_failed(request, e.public)
+    log.info("OIDC sign-in allowed", extra={"user": username, "rule": rule})
+    # A 200 page that moves on by itself, rather than a 302: the session cookie is SameSite=Strict, and a redirect
+    # that began at the provider's site would be sent on without it.
+    resp = web.Response(text='<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/">'
+                             '<title>Signed in</title><a href="/">Continue to the control room</a>',
+                        content_type="text/html")
+    _set_cookie(request, resp, token)
+    resp.del_cookie(OIDC_COOKIE, path="/auth/oidc")
+    return resp
 
 
 async def page_login(request: web.Request) -> web.StreamResponse:
@@ -212,6 +291,8 @@ def setup_auth_routes(app: web.Application) -> None:
     r = app.router
     r.add_get("/login", page_login)
     r.add_get("/setup", page_login)
+    r.add_get("/auth/oidc/login", oidc_login)
+    r.add_get("/auth/oidc/callback", oidc_callback)
     r.add_get("/api/auth/state", api_state)
     r.add_post("/api/auth/login", api_login)
     r.add_post("/api/auth/setup", api_setup)

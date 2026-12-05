@@ -5,6 +5,16 @@
   try { state = await (await fetch("/api/auth/state", { credentials: "same-origin" })).json(); } catch (e) { /* offline */ }
   if (state.authenticated) { location.replace("/"); return; }
   const setup = !!state.setup_required;
+  const sso = state.oidc && !setup;
+  if (sso) {
+    $("sso").hidden = false;
+    $("sso").textContent = "Sign in with " + state.oidc.name;
+    $("sso").href = state.oidc.url;
+    if (state.password_login === false) { $("form").hidden = true; $("lead").textContent = "Sign in to manage the channels."; }
+    else $("or").hidden = false;
+  }
+  const why = new URLSearchParams(location.search).get("error");
+  if (why) { $("why").textContent = why; history.replaceState(null, "", location.pathname); }
   $("title").textContent = setup ? "Create the administrator" : "Control Room";
   $("lead").textContent = setup ? "No administrator exists yet." : "Sign in to manage the channels.";
   $("go").textContent = setup ? "Create account" : "Sign in";

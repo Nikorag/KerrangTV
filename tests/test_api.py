@@ -1,5 +1,4 @@
 import asyncio
-import base64
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -7,7 +6,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from app.main import create_app
 from app.youtube import YouTube
 
-from .conftest import make_config, populate, vid
+from .conftest import API_KEY, login, make_config, populate, vid
 
 
 @pytest.fixture
@@ -15,6 +14,7 @@ async def client(tmp_path, fake):
     app = create_app(make_config(tmp_path), yt=YouTube(extractor=fake))
     c = TestClient(TestServer(app))
     await c.start_server()
+    await login(c)
     c.fake = fake
     yield c
     await c.close()
@@ -36,7 +36,8 @@ async def test_health_and_iptv_endpoints(client):
     text = await r.text()
     assert r.status == 200 and "mpegurl" in r.headers["Content-Type"] and text.startswith("#EXTM3U")
     base = f"http://127.0.0.1:{client.port}"
-    assert f"{base}/stream.ts" in text and f'url-tvg="{base}/epg.xml"' in text
+    k = f"?apikey={API_KEY}"
+    assert f"{base}/stream.ts{k}" in text and f'url-tvg="{base}/epg.xml{k}"' in text
     r = await client.get("/epg.xml")
     assert r.status == 200 and "xml" in r.headers["Content-Type"] and "Non Stop Kerrang TV" in await r.text()
     r = await client.get("/logo.png")
@@ -47,9 +48,9 @@ async def test_health_and_iptv_endpoints(client):
 
 async def test_public_url_and_forwarded_headers(client):
     r = await client.get("/playlist.m3u", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "tv.example.org"})
-    assert "https://tv.example.org/stream.ts" in await r.text()
+    assert f"https://tv.example.org/stream.ts?apikey={API_KEY}" in await r.text()
     client.app["cfg"].public_url = "http://10.0.0.5:9000"
-    assert "http://10.0.0.5:9000/stream.ts" in await (await client.get("/playlist.m3u")).text()
+    assert f"http://10.0.0.5:9000/stream.ts?apikey={API_KEY}" in await (await client.get("/playlist.m3u")).text()
     assert 'channel="kerrang00s.tv"' in await (await client.get("/epg.xml")).text()
 
 
@@ -177,24 +178,6 @@ async def test_schedule_endpoints(client):
     d = await (await client.get("/api/schedule")).json()
     assert d["now_playing"]["id"] != first and d["history"][0]["state"] == "skipped"
     assert (await client.post("/api/schedule/rebuild")).status == 200
-
-
-async def test_admin_auth_protects_ui_but_not_iptv(tmp_path, fake):
-    cfg = make_config(tmp_path)
-    cfg.admin_user, cfg.admin_password = "operator", "s3cret"
-    c = TestClient(TestServer(create_app(cfg, yt=YouTube(extractor=fake))))
-    await c.start_server()
-    try:
-        for open_path in ("/playlist.m3u", "/epg.xml", "/healthz", "/logo.png"):
-            assert (await c.get(open_path)).status == 200
-        assert (await c.get("/api/status")).status == 401
-        assert (await c.get("/")).status == 401
-        bad = {"Authorization": "Basic " + base64.b64encode(b"operator:wrong").decode()}
-        assert (await c.get("/api/status", headers=bad)).status == 401
-        good = {"Authorization": "Basic " + base64.b64encode(b"operator:s3cret").decode()}
-        assert (await c.get("/api/status", headers=good)).status == 200
-    finally:
-        await c.close()
 
 
 async def test_logo_upload_and_reset(client, tmp_path):

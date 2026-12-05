@@ -69,6 +69,69 @@ DEFAULTS: dict[str, Any] = {
              "end": "01:00", "genres": ["metal", "metalcore", "industrial"], "artists": [], "year_from": 0, "year_to": 0},
         ],
     },
+    # Per channel: everything the audience can do on this channel.
+    "interaction": {
+        "enabled": True,                # master switch: off = no QR, ticker, polls, messages or requests on this channel
+        # --- interaction QR code, permanently on screen opposite the logo
+        "qr_enabled": True,
+        "qr_mode": "caption",           # caption = only while the artist/title caption is on screen | always
+        "qr_corner": "auto",            # auto = the corner opposite the logo | tl | tr | bl | br
+        "qr_module_px": 3,              # on-screen pixels per QR module (scans from a sofa at 480p)
+        "qr_margin_x": 24,
+        "qr_margin_y": 22,
+        "qr_label": "TEXT THE STUDIO",
+        # --- text-in messages
+        "messages_enabled": True,
+        "message_max_chars": 160,
+        "nick_max_chars": 16,
+        "auto_approve": False,          # False = every message waits in the moderation queue
+        "profanity_filter": True,
+        "profanity_action": "hold",     # hold = needs a human even with auto-approve | mask | reject
+        "message_cooldown_seconds": 60,
+        "messages_per_hour": 6,         # per viewer (device + network address)
+        "duplicate_window_minutes": 60,
+        # --- the SMS ticker
+        "ticker_enabled": True,
+        "ticker_start": 20,             # seconds into a video before the ticker slides in
+        "ticker_seconds": 90,           # how long it stays up, at most
+        "ticker_speed": 90,             # scroll speed, pixels per second
+        "ticker_max_messages": 4,       # messages per appearance
+        "ticker_max_displays": 2,       # a message is shown at most this many times
+        "ticker_min_age": 10,           # seconds an approved message waits before it can air
+        "ticker_ttl_minutes": 120,      # approved messages older than this are no longer shown
+        "ticker_every_videos": 1,       # appear on every Nth music video
+        "ticker_label": "TXT",
+        "ticker_color": "#FFE600",      # accent
+        "ticker_background": "#101010",
+        "ticker_text_color": "#FFFFFF",
+        # --- song and artist requests
+        "requests_enabled": True,
+        "request_auto_approve": False,
+        "request_every_videos": 6,      # approved requests are slotted in at most once per N videos
+        "request_min_ahead": 2,         # never nearer than this many videos from now
+        "request_max_pending": 100,
+        "request_cooldown_seconds": 120,
+        "requests_per_hour": 5,
+        "request_repeat_minutes": 120,  # a request is refused if it aired or was queued this recently
+        # --- audience voting
+        "vote_enabled": True,
+        "vote_duration_seconds": 150,
+        "vote_min_votes": 1,
+        "vote_min_gap_minutes": 25,
+        "vote_max_gap_minutes": 55,
+        "vote_show_results": True,
+        "vote_ident_seconds": 20,
+        "vote_choices": 3,
+        "vote_cooldown_polls": 6,       # tracks offered in the last N polls are not offered again
+        "votes_per_network": 5,         # max votes per poll from one network address (shared Wi-Fi is fine)
+    },
+    "audience": {
+        "public_url": "",               # overrides PUBLIC_URL for QR codes and links (https://tv.example.com)
+        "extra_blocked_words": [],
+        "retention_days": 14,           # moderated messages, votes and requests older than this are deleted
+        "ip_retention_hours": 24,       # network-address hashes are wiped after this long
+        "public_requests_per_minute": 40,   # per viewer, across the public API
+    },
     "checks": {
         "enabled": True,
         "interval_minutes": 10,         # how often a batch runs
@@ -91,8 +154,9 @@ GENRES = ["alt-rock", "nu-metal", "pop-punk", "emo", "punk", "ska-punk", "metal"
 # The first is the primary: its settings live under the plain section names and
 # it keeps the original /stream.ts and /logo.png URLs.
 CHANNELS: list[dict[str, Any]] = [
-    {"slug": "kerrang", "channel": {}, "schedule": {}},
+    {"slug": "kerrang", "channel": {}, "schedule": {}, "interaction": {}},
     {"slug": "scuzz",
+     "interaction": {"ticker_color": "#FF2A2A", "ticker_label": "SCUZZ TXT", "qr_label": "TXT SCUZZ"},
      "channel": {"name": "Scuzz 00s", "id": "scuzz00s.tv", "number": 401, "logo_scale": 1.15,
                  "epg_title": "Non Stop Scuzz",
                  "epg_description": "Back-to-back metal, metalcore, nu-metal and heavy rock videos from the 2000s."},
@@ -106,6 +170,8 @@ CHANNELS: list[dict[str, Any]] = [
                           {"from": 2011, "to": 9999, "weight": 0.3}],
          "blocks": []}},
     {"slug": "prock",
+     "interaction": {"ticker_color": "#FF4D2E", "ticker_background": "#0B0B0B", "ticker_label": "P-ROCK TXT",
+                     "qr_label": "TXT P-ROCK"},
      "channel": {"name": "P-Rock 00s", "id": "prock00s.tv", "number": 402, "logo_scale": 0.9,
                  "epg_title": "Non Stop P-Rock",
                  "epg_description": "Back-to-back punk, skate punk, ska punk and pop-punk videos."},
@@ -120,7 +186,7 @@ CHANNELS: list[dict[str, Any]] = [
          "blocks": []}},
 ]
 PRIMARY = CHANNELS[0]["slug"]
-CHANNEL_SECTIONS = ("channel", "schedule")     # per channel; "stream" and "checks" are shared
+CHANNEL_SECTIONS = ("channel", "schedule", "interaction")     # per channel; "stream", "checks" and "audience" are shared
 
 
 WHOLE_KEYS = ("genre_weights", "artist_weights")    # name -> weight maps are replaced, not merged, so entries can be removed
@@ -269,7 +335,61 @@ def validate(patch: dict[str, Any]) -> None:
             ZoneInfo(sc["timezone"])
         except Exception as e:  # noqa: BLE001
             raise ValueError(f"unknown timezone {sc['timezone']!r}") from e
+    _validate_interaction(patch, num)
     ch = patch.get("channel", {})
     for k in ("name", "id", "epg_title"):
         if k in ch and not str(ch[k]).strip():
             raise ValueError(f"channel.{k} must not be empty")
+
+
+
+def _validate_interaction(patch: dict[str, Any], num) -> None:
+    import re
+    for key, lo, hi in (
+            ("qr_module_px", 2, 8), ("qr_margin_x", 0, 600), ("qr_margin_y", 0, 600),
+            ("message_max_chars", 20, 300), ("nick_max_chars", 3, 30),
+            ("message_cooldown_seconds", 0, 3600), ("messages_per_hour", 1, 1000),
+            ("duplicate_window_minutes", 0, 10080),
+            ("ticker_start", 0, 600), ("ticker_seconds", 10, 600), ("ticker_speed", 20, 400),
+            ("ticker_max_messages", 1, 20), ("ticker_max_displays", 1, 20), ("ticker_min_age", 0, 3600),
+            ("ticker_ttl_minutes", 1, 10080), ("ticker_every_videos", 1, 100),
+            ("request_every_videos", 1, 100), ("request_min_ahead", 1, 20), ("request_max_pending", 1, 10000),
+            ("request_cooldown_seconds", 0, 3600), ("requests_per_hour", 1, 1000),
+            ("request_repeat_minutes", 0, 10080),
+            ("vote_duration_seconds", 30, 3600), ("vote_min_votes", 1, 10000),
+            ("vote_min_gap_minutes", 1, 1440), ("vote_max_gap_minutes", 1, 1440),
+            ("vote_ident_seconds", 8, 60), ("vote_choices", 2, 5), ("vote_cooldown_polls", 0, 100),
+            ("votes_per_network", 1, 1000)):
+        num("interaction", key, lo, hi)
+    num("audience", "retention_days", 1, 3650); num("audience", "ip_retention_hours", 1, 8760)
+    num("audience", "public_requests_per_minute", 5, 1000)
+    it = patch.get("interaction", {})
+    if "qr_corner" in it and it["qr_corner"] not in ("auto", "tl", "tr", "bl", "br"):
+        raise ValueError("interaction.qr_corner must be auto, tl, tr, bl or br")
+    if "qr_mode" in it and it["qr_mode"] not in ("caption", "always"):
+        raise ValueError("interaction.qr_mode must be caption or always")
+    if "profanity_action" in it and it["profanity_action"] not in ("hold", "mask", "reject"):
+        raise ValueError("interaction.profanity_action must be hold, mask or reject")
+    for key in ("ticker_color", "ticker_background", "ticker_text_color"):
+        if key in it and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(it[key])):
+            raise ValueError(f"interaction.{key} must be a colour like #FFE600")
+    for key in ("qr_label", "ticker_label"):
+        if key in it and (not isinstance(it[key], str) or len(it[key]) > 24):
+            raise ValueError(f"interaction.{key} must be text of at most 24 characters")
+    for key, val in it.items():
+        if key in ("qr_enabled", "messages_enabled", "auto_approve", "profanity_filter", "ticker_enabled",
+                   "requests_enabled", "request_auto_approve", "vote_enabled", "vote_show_results") \
+                and not isinstance(val, bool):
+            raise ValueError(f"interaction.{key} must be true or false")
+    lo_gap = it.get("vote_min_gap_minutes")
+    hi_gap = it.get("vote_max_gap_minutes")
+    if lo_gap is not None and hi_gap is not None and lo_gap > hi_gap:
+        raise ValueError("interaction.vote_min_gap_minutes must not exceed vote_max_gap_minutes")
+    au = patch.get("audience", {})
+    if "public_url" in au:
+        url = str(au["public_url"]).strip()
+        if url and not re.fullmatch(r"https?://[^\s/?#]+(/[^\s?#]*)?", url):
+            raise ValueError("audience.public_url must look like https://tv.example.com")
+    if "extra_blocked_words" in au and (not isinstance(au["extra_blocked_words"], list)
+                                        or any(not isinstance(w, str) for w in au["extra_blocked_words"])):
+        raise ValueError("audience.extra_blocked_words must be a list of words")

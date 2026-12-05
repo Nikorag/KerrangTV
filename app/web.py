@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import hmac
-import io
 import json
 import logging
 import time
@@ -14,14 +11,17 @@ from typing import Any
 from aiohttp import web
 
 from . import __version__, iptv
+from .audience import AudienceError
+from .authweb import setup_auth_routes
+from .publicapi import setup_public_routes
 from .library import IngestError, norm_channels
 from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, PRIMARY, STATUSES
 from .youtube import YouTubeError
 
 log = logging.getLogger("web")
 STATIC = Path(__file__).parent / "static"
-OPEN_PATHS = ("/playlist.m3u", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png")
-OPEN_PREFIXES = ("/stream/", "/logo/")      # per-channel stream and logo URLs: players cannot log in
+PUBLIC = Path(__file__).parent / "public"
+FONT = Path(__file__).parent / "assets" / "fonts" / "PressStart2P-Regular.ttf"
 
 
 def channel(request: web.Request):
@@ -43,29 +43,13 @@ def base_url(request: web.Request) -> str:
 
 
 @web.middleware
-async def auth_middleware(request: web.Request, handler):
-    cfg = request.app["cfg"]
-    if not cfg.admin_password or request.path in OPEN_PATHS or request.path.startswith(OPEN_PREFIXES):
-        return await handler(request)
-    hdr = request.headers.get("Authorization", "")
-    ok = False
-    if hdr.startswith("Basic "):
-        try:
-            user, _, pw = base64.b64decode(hdr[6:]).decode().partition(":")
-            ok = hmac.compare_digest(user, cfg.admin_user or "admin") and hmac.compare_digest(pw, cfg.admin_password)
-        except (ValueError, UnicodeDecodeError):
-            ok = False
-    if not ok:
-        return web.Response(status=401, headers={"WWW-Authenticate": 'Basic realm="Kerrang TV 00s"'}, text="auth required")
-    return await handler(request)
-
-
-@web.middleware
 async def error_middleware(request: web.Request, handler):
     try:
         return await handler(request)
     except web.HTTPException:
         raise
+    except AudienceError as e:
+        return web.json_response({"error": str(e), "code": e.code, **e.extra}, status=e.status)
     except (IngestError, ValueError) as e:
         return web.json_response({"error": str(e)}, status=400)
     except YouTubeError as e:
@@ -94,7 +78,7 @@ def _infos(request: web.Request) -> list[dict]:
 
 
 async def playlist(request: web.Request) -> web.Response:
-    text = iptv.m3u(_infos(request), base_url(request))
+    text = iptv.m3u(_infos(request), base_url(request), request.app["auth"].api_key)
     return web.Response(text=text, content_type="audio/x-mpegurl", charset="utf-8",
                         headers={"Cache-Control": "no-cache"})
 
@@ -124,7 +108,7 @@ async def stream(request: web.Request) -> web.StreamResponse:
         while True:
             try:
                 chunk = await asyncio.wait_for(client.q.get(), timeout=60)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 break                   # broadcaster produced nothing for a minute: let the player reconnect
             if chunk is None:
                 break
@@ -161,7 +145,7 @@ def _channel_summary(request: web.Request) -> list[dict[str, Any]]:
         out.append({"slug": ch.slug, "name": info["name"], "number": info.get("number"),
                     "state": st["state"], "healthy": st["healthy"], "clients": st["clients"],
                     "now_playing": {k: np[k] for k in ("artist", "title", "category")} if np else None,
-                    "stream": base_url(request) + iptv.stream_path(info), "logo": iptv.logo_url(info, base_url(request))})
+                    "stream": iptv.keyed(base_url(request) + iptv.stream_path(info), request.app["auth"].api_key), "logo": iptv.logo_url(info, base_url(request))})
     return sorted(out, key=lambda c: int(c["number"] or 0))
 
 
@@ -171,6 +155,10 @@ async def api_status(request: web.Request) -> web.Response:
     sched, lib, bc = ch.sched, app["lib"], ch.broadcaster
     for c in app["channels"].values():
         c.sched.ensure()
+    from urllib.parse import urlsplit
+    key = app["auth"].api_key
+    u = urlsplit(base_url(request))
+    app["audience"].observe(u.scheme, u.netloc)          # last-resort QR base URL when none is configured
     return web.json_response({
         "now": time.time(), "version": __version__, "uptime": time.time() - app["started"],
         "channel": ch.slug, "channels": _channel_summary(request),
@@ -178,8 +166,8 @@ async def api_status(request: web.Request) -> web.Response:
         "stream": bc.status(), "system": app["sysmon"].snapshot(), "checks": {**lib.check_state,
         "rate_limited_until": app["yt"].rate_limited_until if app["yt"].rate_limited_until > time.time() else None},
         "block": (sched.active_block(time.time()) or {}).get("name"),
-        "urls": {"m3u": base_url(request) + "/playlist.m3u", "epg": base_url(request) + "/epg.xml",
-                 "stream": base_url(request) + iptv.stream_path(ch.info())},
+        "urls": {"m3u": iptv.keyed(base_url(request) + "/playlist.m3u", key), "epg": iptv.keyed(base_url(request) + "/epg.xml", key),
+                 "stream": iptv.keyed(base_url(request) + iptv.stream_path(ch.info()), key), "apikey": key},
         "ffmpeg": app["cfg"].have_ffmpeg(),
     })
 
@@ -320,15 +308,35 @@ async def api_search(request: web.Request) -> web.Response:
     return web.json_response({"results": results})
 
 
+async def api_stills_get(request: web.Request) -> web.Response:
+    return web.json_response(request.app["lib"].stills())
+
+
+async def api_stills_scan(request: web.Request) -> web.Response:
+    data = await body(request) if request.can_read_body else {}
+    scope = "all" if data.get("scope") == "all" else "unscanned"
+    ids = data.get("ids")
+    if ids is not None:
+        ids = [int(i) for i in ids]
+    return web.json_response({"job": request.app["lib"].start_still_scan(ids, scope)}, status=202)
+
+
+async def api_stills_keep(request: web.Request) -> web.Response:
+    data = await body(request)
+    ids = [int(i) for i in data.get("ids") or []]
+    request.app["lib"].keep_stills(ids)
+    return web.json_response({"ok": True, "count": len(ids)})
+
+
 async def api_check(request: web.Request) -> web.Response:
     app = request.app
     data = await body(request) if request.can_read_body else {}
     scope = data.get("scope", "due")
     if scope == "problem":
-        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE status NOT IN ('ok','unchecked') LIMIT 200")]
+        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE status NOT IN ('ok','unchecked') AND source<>'system' LIMIT 200")]
         job = app["lib"].start_check(ids)
     elif scope == "all":
-        ids = [r["id"] for r in app["db"].q("SELECT id FROM items ORDER BY last_checked IS NOT NULL, last_checked")]
+        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE source<>'system' ORDER BY last_checked IS NOT NULL, last_checked")]
         job = app["lib"].start_check(ids)
     else:
         job = app["lib"].start_check(None, int(data.get("limit") or 25))
@@ -419,8 +427,14 @@ async def index(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+async def pixel_font(request: web.Request) -> web.StreamResponse:
+    return web.FileResponse(FONT, headers={"Cache-Control": "public, max-age=86400"})
+
+
 def setup_routes(app: web.Application) -> None:
     r = app.router
+    setup_auth_routes(app)
+    setup_public_routes(app)
     r.add_get("/", index)
     r.add_get("/playlist.m3u", playlist)
     r.add_get("/epg.xml", epg)
@@ -441,6 +455,9 @@ def setup_routes(app: web.Application) -> None:
     r.add_get("/api/jobs/{id}", api_job)
     r.add_get("/api/search", api_search)
     r.add_post("/api/check", api_check)
+    r.add_get("/api/stills", api_stills_get)
+    r.add_post("/api/stills/scan", api_stills_scan)
+    r.add_post("/api/stills/keep", api_stills_keep)
     r.add_get("/api/schedule", api_schedule)
     r.add_post("/api/schedule/skip", api_skip)
     r.add_post("/api/schedule/rebuild", api_rebuild)
@@ -450,3 +467,5 @@ def setup_routes(app: web.Application) -> None:
     r.add_delete("/api/logo", api_logo_reset)
     r.add_get("/api/export", api_export)
     r.add_static("/static/", STATIC)
+    r.add_static("/p/", PUBLIC)
+    r.add_get("/p/PressStart2P.ttf", pixel_font)

@@ -120,6 +120,8 @@ a check. Manual *Check availability* / *Re-check unavailable* buttons exist in t
 
 ## IPTV endpoints
 
+Every endpoint below needs `?apikey=` (constant-time comparison, `401` otherwise). The key is `API_KEY` or, if unset, generated on first start and kept in the `meta` table. The playlist writes the key into each stream and guide URL it lists, so players only need the playlist address. Logos, `/healthz` and the audience pages stay keyless because players, the health check and viewers' phones cannot send it.
+
 * `/playlist.m3u` - one entry per channel, each with a stable `tvg-id` (`kerrang00s.tv`, `scuzz00s.tv`,
   `prock00s.tv`), name, number, logo and group, and the EPG URL in the header (`url-tvg` / `x-tvg-url`).
 * `/epg.xml` - XMLTV: a `<channel>` per channel and back-to-back `<programme>` blocks titled *Non Stop Kerrang TV*
@@ -151,7 +153,7 @@ settings sections. Adding a fourth is one more entry and a logo at `app/assets/l
 
 ## Persistence
 
-SQLite at `/data/kerrang.db` (WAL): `items` (library + metadata + availability + play counts), `timeline`
+SQLite at `/data/kerrang.db` (WAL), or PostgreSQL when `DATABASE_URL` / `DB_HOST` is set ([POSTGRES.md](POSTGRES.md)). Both are driven through one `Database` interface (`db.py`): the SQL is written once in SQLite's dialect with `?` placeholders and the PostgreSQL backend translates it (placeholders, `LIKE`, `COLLATE NOCASE`, column types, `lastrowid` via `RETURNING`). Tables: `items` (library + metadata + availability + play counts), `timeline`
 (schedule and playback history, pruned after 14 days), `settings` (everything in the Settings tab), `meta`.
 A custom logo is `/data/logo.png` (`/data/logo_<slug>.png` for the other channels); local media is `/data/media/`.
 
@@ -168,7 +170,23 @@ A custom logo is `/data/logo.png` (`/data/logo_<slug>.png` for the other channel
   are entitled to use. The seeded idents/promos are other people's YouTube uploads of broadcast material - they
   are referenced, not copied, and can be disabled or deleted in the UI.
 
+## Audience interaction
+
+The details a user needs are in [AUDIENCE.md](AUDIENCE.md). The design decisions:
+
+* **Same process, same database.** No queue, cache or second service. A 3-second loop (`Audience.tick`) moves polls from scheduled to open to closed, places winners and approved requests, and prunes old data. All writes use `BEGIN IMMEDIATE` transactions on the single connection, and polls have a partial unique index so a channel can only have one active poll, whatever happens concurrently.
+* **Priority insertion, not interruption.** A winning song or approved request is inserted into the channel's timeline after the Nth upcoming music video (`Scheduler.insert_priority`): later rows shift by its length, a later duplicate of the same song is removed, and the timeline stays contiguous. The item on air and the one after it are never touched. Rows carry `origin` (`vote_ident`, `vote`, `request`) and `ref`, so a re-plan keeps them.
+* **Vote ident is a system item.** A row in `items` with `source='system'`, played from a pre-rendered card image (cached per poll) with a generated jingle and a ticking countdown. System items are excluded from the library views, counts, exports and availability checks, and are never benched.
+* **Graphics live in the encoder.** The logo, QR badge, ticker strip and caption are chained in the ffmpeg filter graph (`graphics.py`). Text goes in through text files and `expansion=none`, so viewer text cannot inject filter syntax. A failure replays the item without graphics; three in a row pause graphics for ten minutes. Playback always wins over graphics.
+* **QR codes are drawn from the module grid** (segno), pixel-exact, then scaled with nearest-neighbour. The tests decode the grid back out of real stream frames.
+* **Viewer identity** is HMAC(secret, device cookie) plus HMAC(secret, network address). Forwarding headers are believed only if configured or the peer is private. Hashes are wiped on a schedule.
+* **Control room authentication** (`auth.py`, `authweb.py`): scrypt, hashed session tokens with absolute expiry, a CSRF header plus an Origin check, a login throttle on both address and username, and an allow-list of open paths (streams, playlist, guide, logos, health, public audience routes). Everything else needs a session, so a new route is private by default.
+* **Rate limits are stored in SQLite** (`ratelimit.py`, sliding window), so they survive a restart and need no extra service.
+* **Typing.** `mypy` reports about 26 findings, almost all `Optional` narrowing in code that predates the audience work (`library.py`, `main.py`, `youtube.py`, `config.py`, `db.py`, `scheduler.py`). None is a known behaviour bug and they are left for a separate clean-up.
+
 ## Known limitations
+
+* **Audience features.** See [AUDIENCE.md](AUDIENCE.md#limitations): device-cookie voting can be gamed by a determined person, graphics need `overlay` mode, and it is a single instance.
 
 * **YouTube can break it.** Extraction depends on yt-dlp keeping up with YouTube. The container updates yt-dlp
   on every start; if videos start failing en masse, restart the container. From data-centre/VPN IPs YouTube may

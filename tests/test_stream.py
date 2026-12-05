@@ -12,7 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from app.main import create_app
 from app.youtube import YouTube
 
-from .conftest import make_config, needs_ffmpeg, vid
+from .conftest import login, make_config, needs_ffmpeg
 
 pytestmark = needs_ffmpeg
 
@@ -26,6 +26,7 @@ async def start(tmp_path, fake, settings=None):
                            else {**settings, "stream": {**FAST["stream"], **settings["stream"]}})
     c = TestClient(TestServer(app))
     await c.start_server()
+    await login(c)
     return c
 
 
@@ -46,7 +47,7 @@ async def read_stream(client, seconds, path="/stream.ts"):
         while time.time() < end:
             try:
                 chunk = await asyncio.wait_for(resp.content.readany(), 6)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 break
             if not chunk:
                 break

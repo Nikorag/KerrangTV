@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Control Room - sign in</title>
+<link rel="stylesheet" href="/p/login.css">
+</head>
+<body>
+<main class="card">
+  <img src="/logo.png" alt="" class="logo">
+  <h1 id="title">Control Room</h1>
+  <p id="lead" class="dim"></p>
+  <form id="form" autocomplete="on">
+    <label id="tokenRow" hidden>Setup token<input id="token" type="text" autocomplete="off" spellcheck="false"></label>
+    <label>Username<input id="username" type="text" autocomplete="username" required minlength="3" maxlength="64"></label>
+    <label>Password<input id="password" type="password" required maxlength="256"></label>
+    <label id="repeatRow" hidden>Repeat password<input id="repeat" type="password" autocomplete="new-password" maxlength="256"></label>
+    <p id="err" class="err" role="alert"></p>
+    <button id="go" type="submit">Sign in</button>
+  </form>
+  <p id="hint" class="dim small"></p>
+</main>
+<script src="/p/login.js"></script>
+</body>
+</html>

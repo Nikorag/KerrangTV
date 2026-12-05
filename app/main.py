@@ -12,13 +12,18 @@ from aiohttp import web
 
 from . import __version__, ident
 from .config import Config
-from .db import DB
+from .db import Database, open_db
 from .library import Library
 from .logsetup import setup as setup_logging
 from .scheduler import Scheduler
 from .settings import CHANNELS, PRIMARY, ChannelSettings, Settings
 from .streamer import Broadcaster, FFmpegCaps
-from .web import auth_middleware, error_middleware, setup_routes
+from .audience import Audience
+from .auth import AuthService
+from .authweb import auth_middleware, security_headers
+from .ratelimit import RateLimiter
+from .adminapi import setup_admin_routes
+from .web import error_middleware, setup_routes
 from .youtube import YouTube
 
 log = logging.getLogger("main")
@@ -92,11 +97,26 @@ async def _ticker(app: web.Application) -> None:
                 ch.sched.ensure()
                 if n % 720 == 0:
                     ch.sched.prune()
+            if n % 12 == 0:
+                app["auth"].purge()
             app["sysmon"].sample()
         except Exception:  # noqa: BLE001
             log.exception("scheduler tick failed")
         n += 1
         await asyncio.sleep(5)
+
+
+async def _audience_loop(app: web.Application) -> None:
+    """Closes polls on their deadline, queues approved requests, prunes old audience data. All state is in
+    SQLite, so a restart simply carries on; a failure here never touches playback."""
+    while True:
+        try:
+            app["audience"].tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("audience loop failed")
+        await asyncio.sleep(3)
 
 
 async def _checker(app: web.Application) -> None:
@@ -123,7 +143,7 @@ def _seed(app: web.Application) -> None:
     once each - so an existing install picks up new batches on upgrade without
     re-adding things the user deleted from earlier ones."""
     cfg: Config = app["cfg"]
-    db: DB = app["db"]
+    db: Database = app["db"]
     lib: Library = app["lib"]
     if not cfg.seed:
         return
@@ -143,9 +163,10 @@ def _seed(app: web.Application) -> None:
 
 async def _startup(app: web.Application) -> None:
     cfg: Config = app["cfg"]
-    db: DB = app["db"]
+    db: Database = app["db"]
     lib: Library = app["lib"]
     _seed(app)
+    app["auth"].bootstrap()
     if cfg.have_ffmpeg():
         await app["caps"].probe(cfg.ffmpeg)
         for ch in app["channels"].values() if cfg.builtin_ident else ():
@@ -171,7 +192,8 @@ async def _startup(app: web.Application) -> None:
     app["bg"] = []
     if cfg.background_tasks:
         app["bg"] = [asyncio.create_task(_ticker(app), name="ticker"),
-                     asyncio.create_task(_checker(app), name="checker")]
+                     asyncio.create_task(_checker(app), name="checker"),
+                     asyncio.create_task(_audience_loop(app), name="audience")]
 
 
 async def _cleanup(app: web.Application) -> None:
@@ -187,13 +209,13 @@ async def _cleanup(app: web.Application) -> None:
 def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Application:
     cfg = cfg or Config.from_env()
     cfg.ensure_dirs()
-    app = web.Application(middlewares=[error_middleware, auth_middleware], client_max_size=32 * 1024 * 1024)
-    db = DB(cfg.db_path)
+    app = web.Application(middlewares=[security_headers, error_middleware, auth_middleware], client_max_size=32 * 1024 * 1024)
+    db = open_db(cfg)
     base = Settings(db)
     yt = yt or YouTube(cookies_file=cfg.cookies_file, extra_opts=cfg.ytdlp_opts)
     views = {c["slug"]: ChannelSettings(base, c) for c in CHANNELS}
     settings = views[PRIMARY]
-    lib = Library(db, settings, yt, cfg.media_dir, cfg.ffprobe)
+    lib = Library(db, settings, yt, cfg.media_dir, cfg.ffprobe, cfg.ffmpeg)
     caps = FFmpegCaps()                 # probed once, shared by every channel
     channels: dict[str, Channel] = {}
     for slug, view in views.items():
@@ -205,11 +227,17 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
             ch.sched.drop_item(item_id)
     lib.on_unavailable = drop_everywhere   # a video found dead is pulled from every upcoming schedule
     primary = channels[PRIMARY]
+    limiter = RateLimiter(db)
+    auth = AuthService(db, cfg, limiter)
+    audience = Audience(db, cfg, base, channels, auth, limiter)
+    for ch in channels.values():
+        ch.broadcaster.audience = audience
     # "settings" / "sched" / "broadcaster" are the primary channel's, kept for single-channel callers
     app.update(cfg=cfg, db=db, settings=settings, yt=yt, lib=lib, channels=channels, caps=caps,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
-               sysmon=SysMon(), started=time.time())
+               sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, audience=audience)
     setup_routes(app)
+    setup_admin_routes(app)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     return app

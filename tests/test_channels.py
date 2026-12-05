@@ -1,5 +1,4 @@
 """Three channels from one library: Kerrang (primary), Scuzz (heavier), P-Rock (punk)."""
-import base64
 import collections
 import random
 import sqlite3
@@ -8,13 +7,13 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from app import iptv
 from app.db import DB
-from app.library import IngestError, Library, norm_channels
+from app.library import IngestError, norm_channels
 from app.main import create_app
 from app.scheduler import Scheduler
 from app.settings import CHANNELS, ChannelSettings, Settings
 from app.youtube import YouTube
 
-from .conftest import fill, make_config, vid
+from .conftest import API_KEY, fill, login, make_config, vid
 from .test_iptv import BASE, NOW, parse_m3u, xml_root
 from .test_stream import add_local, assert_ts, read_stream, start
 
@@ -202,7 +201,8 @@ async def test_api_serves_and_controls_each_channel(tmp_path, fake):
         mixed_library(app["db"], 130)
         text = await (await c.get("/playlist.m3u")).text()
         base = str(c.make_url("")).rstrip("/")
-        assert [x[2] for x in parse_m3u(text)] == [f"{base}/stream.ts", f"{base}/stream/scuzz.ts", f"{base}/stream/prock.ts"]
+        k = f"?apikey={API_KEY}"
+        assert [x[2] for x in parse_m3u(text)] == [f"{base}/stream.ts{k}", f"{base}/stream/scuzz.ts{k}", f"{base}/stream/prock.ts{k}"]
         assert len(parse_m3u(await (await c.get("/playlist.m3u?channel=prock")).text())) == 1
         assert len(xml_root(await (await c.get("/epg.xml")).text()).findall("channel")) == 3
         for path, status in (("/stream/scuzz.ts", 200), ("/stream/prock.ts", 200), ("/stream/mtv.ts", 404),
@@ -213,7 +213,7 @@ async def test_api_serves_and_controls_each_channel(tmp_path, fake):
 
         st = await (await c.get("/api/status?channel=scuzz")).json()
         assert st["channel"] == "scuzz" and [x["slug"] for x in st["channels"]] == SLUGS
-        assert st["urls"]["stream"].endswith("/stream/scuzz.ts") and st["stream"]["channel"] == "scuzz"
+        assert st["urls"]["stream"].endswith(f"/stream/scuzz.ts?apikey={API_KEY}") and st["stream"]["channel"] == "scuzz"
         assert all(x["now_playing"] for x in st["channels"])
         assert (await c.get("/api/status?channel=mtv")).status == 404
         on = {s: (await (await c.get(f"/api/schedule?channel={s}")).json()) for s in SLUGS}
@@ -251,15 +251,13 @@ async def test_api_serves_and_controls_each_channel(tmp_path, fake):
 
 
 async def test_per_channel_streams_need_no_login(tmp_path, fake):
-    cfg = make_config(tmp_path)
-    cfg.admin_user, cfg.admin_password = "admin", "pw"
-    c = TestClient(TestServer(create_app(cfg, yt=YouTube(extractor=fake))))
+    c = TestClient(TestServer(create_app(make_config(tmp_path), yt=YouTube(extractor=fake))))
     await c.start_server()
     try:
         assert (await c.head("/stream/scuzz.ts")).status == 200 and (await c.get("/logo/prock.png")).status == 200
         assert (await c.get("/api/status?channel=scuzz")).status == 401
-        ok = {"Authorization": "Basic " + base64.b64encode(b"admin:pw").decode()}
-        assert (await c.get("/api/status?channel=scuzz", headers=ok)).status == 200
+        await login(c)
+        assert (await c.get("/api/status?channel=scuzz")).status == 200
     finally:
         await c.close()
 

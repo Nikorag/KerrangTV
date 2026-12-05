@@ -55,6 +55,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 .scroll{overflow-x:auto}.events div{padding:3px 0;border-bottom:1px solid var(--line)}
 .urlbox{display:flex;gap:8px;align-items:center;margin:4px 0}.urlbox code{background:var(--panel2);padding:4px 8px;border-radius:4px;flex:1;overflow:auto;white-space:nowrap}
 a{color:var(--acc)}
+.who{display:flex;gap:8px;align-items:center}.who .b{padding:3px 10px;font-size:12.5px}
 @media(max-width:700px){.np{flex-direction:column;align-items:flex-start}.form{grid-template-columns:1fr}.form .hint{grid-column:1}}
 </style>
 </head>
@@ -64,6 +65,7 @@ a{color:var(--acc)}
   <div id="chan" title="Channel shown on the Dashboard, Schedule and Settings tabs"></div>
   <nav id="nav"></nav>
   <div class="onair" id="onair"></div>
+  <div class="who"><span id="who" class="dim small"></span> <button class="b" id="pw-btn" title="Change your password">Password</button> <button class="b" id="logout">Sign out</button></div>
 </header>
 <main>
 
@@ -104,7 +106,7 @@ a{color:var(--acc)}
     </div>
     <div class="scroll"><table id="lib"></table></div>
     <div class="row" style="margin-top:10px"><button class="b" id="pg-prev">&larr; Prev</button><span id="pg" class="dim"></span><button class="b" id="pg-next">Next &rarr;</button>
-      <span class="grow"></span><button class="b" id="chk-problem">Re-check unavailable</button><button class="b" id="chk-due">Check next 25 due</button><a href="/api/export" download><button class="b" type="button">Export library (JSON)</button></a></div>
+      <span class="grow"></span><button class="b" id="chk-problem">Re-check unavailable</button><button class="b" id="chk-due">Check next 25 due</button><button class="b" id="st-open" title="Find videos that are only an album cover or a still image">Find still images…</button><a href="/api/export" download><button class="b" type="button">Export library (JSON)</button></a></div>
   </div>
 </section>
 
@@ -143,6 +145,11 @@ a{color:var(--acc)}
   </div>
 </section>
 
+<section id="audience">
+  <div class="row" id="aud-nav"></div>
+  <div id="aud-body"></div>
+</section>
+
 <section id="settings">
   <div class="grid g2" id="set-forms"></div>
   <div class="panel"><h2 id="logo-h">Station logo</h2>
@@ -152,10 +159,22 @@ a{color:var(--acc)}
   <div class="row"><button class="b p" id="set-save">Save settings</button><span class="dim small">Stream changes apply from the next item; schedule changes re-plan the upcoming items.</span></div>
 </section>
 </main>
+<dialog id="st-dlg" style="width:min(900px,95vw)"><h2>Still-image videos</h2>
+  <p class="dim small">Looks at a few frames from across each music video and lists the ones that never move: an album cover or a still picture with the song playing over it. Lyric videos and slideshows are not flagged. Review the list, then delete what you do not want on air.</p>
+  <div class="row"><button class="b p" id="st-scan">Scan unchecked videos</button><button class="b" id="st-rescan">Scan everything again</button><span class="dim small" id="st-status"></span></div>
+  <div class="scroll" style="max-height:50vh"><table id="st-tab"></table></div>
+  <div class="row" style="margin-top:12px"><button class="b" id="st-all">Select all</button><button class="b d" id="st-del">Delete selected</button><button class="b" id="st-keep">Keep selected (stop listing)</button><span class="grow"></span><button class="b" id="st-close">Close</button></div></dialog>
+<dialog id="pw-dlg"><form id="pw-form" method="dialog"><h2>Change password</h2>
+  <div class="form"><label>Current</label><input id="pw-cur" type="password" autocomplete="current-password" required>
+  <label>New</label><input id="pw-new" type="password" autocomplete="new-password" required minlength="10">
+  <label>Repeat new</label><input id="pw-new2" type="password" autocomplete="new-password" required></div>
+  <p id="pw-err" style="color:var(--bad);min-height:1.3em"></p>
+  <div class="row"><button class="b p" type="submit">Change password</button><button class="b" type="button" id="pw-cancel">Cancel</button></div></form></dialog>
 <div id="toast"></div>
 <dialog id="dlg"><h2>Edit item</h2><div class="form" id="dlg-form"></div>
   <div class="row" style="margin-top:16px;justify-content:flex-end"><a id="dlg-link" target="_blank" rel="noopener" class="small">Open source</a><span class="grow"></span><button class="b" id="dlg-cancel">Cancel</button><button class="b p" id="dlg-save">Save</button></div></dialog>
 
+<script src="/static/audience.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -173,9 +192,12 @@ function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="
 async function setChan(slug){if(slug===CH)return;CH=slug;localStorage.setItem("channel",CH);$("#set-forms").innerHTML="";drawChan();try{await loadSettings()}catch(e){}refresh()}
 $("#chan").onclick=e=>{if(e.target.dataset.ch)setChan(e.target.dataset.ch)};
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className=err?"err":"";t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",err?7000:3500)}
+let CSRF="",ME="";
 async function api(path,opt={}){
-  if(opt.json!==undefined){opt.body=JSON.stringify(opt.json);opt.headers={"Content-Type":"application/json"};delete opt.json}
-  const r=await fetch(path,opt);let d={};try{d=await r.json()}catch(e){}
+  opt.headers={...(opt.headers||{}),"X-CSRF-Token":CSRF};
+  if(opt.json!==undefined){opt.body=JSON.stringify(opt.json);opt.headers["Content-Type"]="application/json";delete opt.json}
+  const r=await fetch(path,{credentials:"same-origin",...opt});let d={};try{d=await r.json()}catch(e){}
+  if(r.status===401&&!path.startsWith("/api/auth/")){location.replace(d.login||"/login");throw new Error("signed out")}
   if(!r.ok){const m=d.error||`${r.status} ${r.statusText}`;toast(m,true);throw new Error(m)}
   return d}
 const catLabel=c=>({music_video:"Music video",ident:"Ident",bumper:"Bumper",interstitial:"Interstitial",promo:"Promo",other:"Other"}[c]||c);
@@ -184,7 +206,7 @@ const thumb=i=>i.thumbnail?`<img class="th" loading="lazy" src="${esc(i.thumbnai
 const what=i=>i.title==null?'<span class="dim">(removed item)</span>':`${i.artist?`<b>${esc(i.artist)}</b> &ndash; `:""}${esc(i.title)}`;
 
 /* ---------- tabs ---------- */
-const TABS=[["dashboard","Dashboard"],["library","Library"],["add","Add content"],["schedule","Schedule"],["settings","Settings"]];
+const TABS=[["dashboard","Dashboard"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
 $("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}">${l}</button>`).join("");
 function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));location.hash=id;refresh()}
 $("#nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
@@ -216,7 +238,7 @@ async function loadStatus(){
     ${s.last_error?`<p class="small" style="color:var(--bad)">Last error (${ago(s.last_error_at)}): ${esc(s.last_error)}</p>`:""}
     ${s.client_list.length?`<p class="small">${s.client_list.map(c=>`${esc(c.peer)} &middot; ${esc(c.agent||"?")} &middot; ${dur(c.seconds)}`).join("<br>")}</p>`:""}
     <div class="events small dim">${s.events.slice(0,8).map(e=>`<div><span class="mono">${clock(e.ts)}</span> ${esc(e.kind)}: ${esc(e.msg)}</div>`).join("")}</div>`;
-  $("#urls").innerHTML=[["M3U playlist (all channels)",d.urls.m3u],["XMLTV guide (all channels)",d.urls.epg],...d.channels.map(c=>[`Stream: ${c.name}`,c.stream])].map(([l,u])=>`<div class="small dim">${l}</div><div class="urlbox"><code>${esc(u)}</code><button class="b" data-copy="${esc(u)}">Copy</button></div>`).join("");
+  $("#urls").innerHTML=`<p class="small dim" style="margin:0 0 6px">Every playlist, guide and stream URL needs <code>?apikey=</code>. The URLs below already include it. Set <code>API_KEY</code> in the container environment to choose your own.</p><div class="small dim">API key</div><div class="urlbox"><code>${esc(d.urls.apikey)}</code><button class="b" data-copy="${esc(d.urls.apikey)}">Copy</button></div>`+[["M3U playlist (all channels)",d.urls.m3u],["XMLTV guide (all channels)",d.urls.epg],...d.channels.map(c=>[`Stream: ${c.name}`,c.stream])].map(([l,u])=>`<div class="small dim">${l}</div><div class="urlbox"><code>${esc(u)}</code><button class="b" data-copy="${esc(u)}">Copy</button></div>`).join("");
 }
 $("#chans").onclick=e=>{const r=e.target.closest(".chrow");if(r)setChan(r.dataset.ch)};
 document.body.addEventListener("click",e=>{const u=e.target.dataset&&e.target.dataset.copy;if(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast("Copied"),()=>toast(u))}});
@@ -267,6 +289,40 @@ $("#dlg-save").onclick=async()=>{const p={artist:$("#e-artist").value,title:$("#
   if(!p.channels.length)return toast("Tick at least one channel (or disable the item instead)",true);
   if($("#e-reset")&&$("#e-reset").checked)p.status="unchecked";
   await api(`/api/items/${editing.id}`,{method:"PATCH",json:p});$("#dlg").close();toast("Saved");loadLib()};
+
+/* ---------- still-image videos ---------- */
+let stJob=null;
+async function stLoad(){
+  const d=await api("/api/stills"),sc=d.scanned;
+  $("#st-status").textContent=`${sc.moving||0} moving, ${sc.still||0} still, ${sc.unknown||0} could not be read, ${d.unscanned} not scanned yet${d.running?" - scanning...":""}`;
+  $("#st-tab").innerHTML=d.items.length?`<tr><th></th><th></th><th>Video</th><th class="n">Length</th><th class="small">Movement</th><th></th></tr>`
+   +d.items.map(i=>`<tr><td><input type="checkbox" class="st-sel" value="${i.id}"></td><td>${thumb(i)}</td><td>${what(i)}</td><td class="n">${dur(i.duration)}</td><td class="small dim">${i.motion}</td>
+   <td>${i.source==="youtube"?`<a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${encodeURIComponent(i.video_id)}">Open</a>`:""}</td></tr>`).join("")
+   :`<tr><td class="dim">Nothing flagged${d.unscanned?" yet. Run a scan.":"."}</td></tr>`;
+  return d}
+async function stWatch(job){
+  stJob=job;
+  while(stJob&&stJob.id===job.id){
+    $("#st-status").textContent=`Scanning ${job.done}/${job.total}... ${job.found||0} still image(s) found so far`;
+    if(job.finished)break;
+    await new Promise(r=>setTimeout(r,1500));
+    try{job=(await api("/api/jobs/"+job.id)).job}catch(e){break}
+    if($("#st-dlg").open)stLoad().catch(()=>{});
+  }
+  if(job.errors&&job.errors.length)toast(job.errors[0],true);
+  if($("#st-dlg").open)await stLoad();
+  stJob=null}
+$("#st-open").onclick=async()=>{$("#st-dlg").showModal();await stLoad()};
+$("#st-close").onclick=()=>$("#st-dlg").close();
+$("#st-scan").onclick=()=>busy($("#st-scan"),async()=>stWatch((await api("/api/stills/scan",{method:"POST",json:{scope:"unscanned"}})).job));
+$("#st-rescan").onclick=()=>{if(confirm("Scan every music video again? This can take a long while on a big library."))busy($("#st-rescan"),async()=>stWatch((await api("/api/stills/scan",{method:"POST",json:{scope:"all"}})).job))};
+$("#st-all").onclick=()=>$$(".st-sel").forEach(c=>c.checked=true);
+const stSel=()=>$$(".st-sel:checked").map(c=>+c.value);
+$("#st-del").onclick=async()=>{const ids=stSel();if(!ids.length)return toast("Select some videos first",true);
+  if(!confirm(`Delete ${ids.length} video(s) from the library?`))return;
+  await api("/api/items/bulk",{method:"POST",json:{ids,action:"delete"}});toast(`Deleted ${ids.length}`);await stLoad();if(active()==="library")loadLib()};
+$("#st-keep").onclick=async()=>{const ids=stSel();if(!ids.length)return toast("Select some videos first",true);
+  await api("/api/stills/keep",{method:"POST",json:{ids}});await stLoad()};
 
 /* ---------- add content ---------- */
 async function watchJob(job,showPanel=true){
@@ -339,9 +395,21 @@ function fillSelects(){
 }
 
 /* ---------- refresh loop ---------- */
-async function refresh(){try{await loadStatus();const a=active();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
-(async()=>{try{await loadSettings()}catch(e){}show(location.hash.slice(1)||"dashboard");
-  setInterval(()=>{if(document.hidden)return;const a=active();loadStatus().catch(()=>{});if(a==="schedule")loadSchedule().catch(()=>{})},4000)})();
+async function refresh(){try{await loadStatus();const a=active();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+async function authInit(){
+  const st=await (await fetch("/api/auth/state",{credentials:"same-origin"})).json();
+  if(!st.authenticated){location.replace(st.setup_required?"/setup":"/login");throw new Error("signed out")}
+  CSRF=st.csrf;ME=st.username;$("#who").textContent=ME}
+$("#logout").onclick=async()=>{try{await api("/api/auth/logout",{method:"POST"})}catch(e){}location.replace("/login")};
+$("#pw-btn").onclick=()=>{$("#pw-form").reset();$("#pw-err").textContent="";$("#pw-dlg").showModal()};
+$("#pw-cancel").onclick=()=>$("#pw-dlg").close();
+$("#pw-form").onsubmit=async ev=>{ev.preventDefault();const n=$("#pw-new").value;
+  if(n!==$("#pw-new2").value){$("#pw-err").textContent="The new passwords do not match.";return}
+  try{await api("/api/auth/password",{method:"POST",json:{current:$("#pw-cur").value,new:n}});$("#pw-dlg").close();toast("Password changed. Other sessions were signed out.")}
+  catch(e){$("#pw-err").textContent=e.message}};
+AUD.init();
+(async()=>{await authInit();try{await loadSettings()}catch(e){}show(location.hash.slice(1)||"dashboard");
+  setInterval(()=>{if(document.hidden)return;const a=active();loadStatus().catch(()=>{});if(a==="schedule")loadSchedule().catch(()=>{});if(a==="audience")AUD.tick()},4000)})();
 </script>
 </body>
 </html>

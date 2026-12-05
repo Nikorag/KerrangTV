@@ -1,0 +1,70 @@
+@font-face{font-family:"PS2P";src:url("/p/PressStart2P.ttf") format("truetype");font-display:block}
+:root{--shell:#ffd400;--lcd-bg:#9cb872;--lcd-fg:#1c2a14;--lcd-dim:#6f8a52;--bg:#0e0e10}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:#ddd;min-height:100%}
+body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ background:radial-gradient(120% 80% at 50% 0,#26262b 0,#0e0e10 60%)}
+.stage{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ padding:max(14px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* the handset */
+.phone{width:min(340px,94vw);padding:18px 18px 22px;border-radius:38px 38px 56px 56px / 30px 30px 70px 70px;
+ background:linear-gradient(160deg,color-mix(in srgb,var(--shell) 100%,#fff 18%) 0,var(--shell) 40%,color-mix(in srgb,var(--shell) 100%,#000 38%) 100%);
+ box-shadow:0 2px 0 rgba(255,255,255,.35) inset,0 -6px 14px rgba(0,0,0,.28) inset,0 24px 50px rgba(0,0,0,.65),0 0 0 2px #0006;position:relative}
+.speaker{width:46%;height:7px;margin:0 auto 8px;border-radius:4px;background:repeating-linear-gradient(90deg,#0007 0 3px,#0003 3px 6px)}
+.plate{text-align:center;font:700 11px/1 "PS2P",monospace;letter-spacing:.06em;color:#0008;margin:0 0 9px;text-shadow:0 1px 0 #fff5}
+.bezel{background:#1a1d17;border-radius:16px 16px 22px 22px;padding:12px;box-shadow:0 3px 10px #000a inset,0 1px 0 #fff6;position:relative}
+.native{position:absolute;inset:12px;opacity:0;width:calc(100% - 24px);height:calc(100% - 24px);resize:none;border:0;
+ font-size:16px;z-index:2;pointer-events:none}
+.native.on{pointer-events:auto}
+
+/* the LCD: monochrome green, chunky pixel text, faint pixel grid */
+.lcd{position:relative;background:var(--lcd-bg);color:var(--lcd-fg);font:9px/13px "PS2P",monospace;aspect-ratio:84/62;
+ border-radius:4px;overflow:hidden;display:flex;flex-direction:column;image-rendering:pixelated;
+ box-shadow:0 0 0 2px #0006 inset,0 0 18px rgba(156,184,114,.35);outline:none;text-transform:none}
+.lcd:focus-visible{box-shadow:0 0 0 2px #fff8 inset}
+.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(#0000 0 calc(100% - 1px),#0001 0) 0 0/3px 3px,linear-gradient(90deg,#0000 0 calc(100% - 1px),#0001 0) 0 0/3px 3px}
+.status{display:flex;justify-content:space-between;align-items:center;height:13px;padding:2px 5px 0;border-bottom:1px solid var(--lcd-fg);font-size:7px}
+.signal,.battery{display:inline-flex;align-items:flex-end;gap:1px;height:8px}
+.signal i{width:2px;background:var(--lcd-fg)}.signal i:nth-child(1){height:2px}.signal i:nth-child(2){height:4px}
+.signal i:nth-child(3){height:6px}.signal i:nth-child(4){height:8px}
+.battery{border:1px solid var(--lcd-fg);padding:1px;align-items:stretch;width:15px;height:8px}.battery i{flex:1;background:var(--lcd-fg)}
+.screen{flex:1;padding:5px 6px;overflow:hidden;position:relative;word-break:break-word}
+.softbar{display:flex;justify-content:space-between;padding:2px 6px 3px;border-top:1px solid var(--lcd-fg);font-size:7px;min-height:13px}
+.row{display:block;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.sel{background:var(--lcd-fg);color:var(--lcd-bg)}
+.hdr{display:block;margin-bottom:4px;font-size:8px;letter-spacing:.02em}
+.big{font-size:12px;line-height:17px;text-align:center;margin-top:4px;display:block}
+.center{text-align:center}.dim{color:var(--lcd-dim)}
+.mt{margin-top:6px;display:block}
+.cursor{display:inline-block;width:5px;height:9px;background:var(--lcd-fg);vertical-align:-1px;animation:blink 1s steps(1) infinite}
+.counter{position:absolute;right:6px;top:4px;font-size:7px}
+.msgbox{display:block;min-height:70px;font-size:9px;line-height:12px}
+.art{width:30px;height:30px;float:left;margin:0 5px 2px 0;border:1px solid var(--lcd-fg);image-rendering:pixelated}
+.env{display:block;margin:4px auto;width:28px;height:19px;border:2px solid var(--lcd-fg);position:relative}
+.env::before{content:"";position:absolute;left:1px;top:0;width:20px;height:20px;border-right:2px solid var(--lcd-fg);border-bottom:2px solid var(--lcd-fg);
+ transform:rotate(45deg) translate(-3px,-12px) scale(.7)}
+.env.fly{animation:fly 1.2s steps(6) infinite}
+@keyframes blink{50%{opacity:0}}
+@keyframes fly{0%{transform:translateX(-14px)}100%{transform:translateX(14px)}}
+@media (prefers-reduced-motion:reduce){.cursor,.env.fly{animation:none}}
+
+/* the keys */
+.keys{margin-top:16px}
+.navrow{display:grid;grid-template-columns:62px 1fr 62px;gap:10px;align-items:center;margin-bottom:12px}
+.key{font-family:system-ui,sans-serif;border:0;color:#222;cursor:pointer;user-select:none;touch-action:manipulation;
+ background:linear-gradient(#f4f4ee,#cfcfc4);box-shadow:0 3px 0 #7b7b70,0 4px 6px #0006,0 1px 0 #fff inset;
+ border-radius:10px;min-height:44px;font-size:15px;font-weight:700}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #7b7b70,0 2px 3px #0006}
+.key.c{border-radius:50%;width:48px;height:48px;justify-self:center;font-size:16px;background:linear-gradient(#e9ede0,#bfc6b0)}
+.key.navi{height:52px;border-radius:30px;background:linear-gradient(#5b6d9a,#2e3b63);box-shadow:0 3px 0 #141b34,0 4px 7px #0008,0 1px 0 #9fb0e0 inset}
+.key.navi span{display:block;margin:auto;width:24px;height:4px;border-radius:2px;background:#cfd8ff}
+.arrows{display:grid;gap:6px}.key.arr{min-height:21px;height:21px;font-size:11px;border-radius:7px;padding:0}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px 10px}
+.pad .key{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:5px 0;min-height:46px}
+.pad .key b{font-size:18px;font-weight:800}.pad .key small{font-size:9px;font-weight:700;letter-spacing:.12em;color:#555;min-height:10px}
+.foot{margin:14px 0 0;color:#8a8a92;font-size:12px;text-align:center;max-width:340px}
+.noscript{color:#fff;text-align:center}
+@media (max-height:700px){.keys{margin-top:10px}.pad .key{min-height:40px}}

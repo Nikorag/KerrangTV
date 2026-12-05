@@ -1,0 +1,32 @@
+# Adds a PostgreSQL database and points the app at it:
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+# See docs/POSTGRES.md. Set POSTGRES_PASSWORD in .env; the default is only for trying it out.
+services:
+  kerrang:
+    environment:
+      DB_HOST: postgres
+      DB_NAME: kerrang
+      DB_USER: kerrang
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: kerrang-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kerrang
+      POSTGRES_USER: kerrang
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - kerrang-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kerrang -d kerrang"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  kerrang-pg:

@@ -18,7 +18,9 @@ Optional `.env` (copy from `.env.example`):
 ```ini
 KERRANG_PORT=8080
 PUBLIC_URL=http://192.168.1.50:8080
-ADMIN_PASSWORD=change-me
+API_KEY=choose-a-long-random-string    # optional; generated on first start if empty
+AUDIENCE_PUBLIC_URL=https://tv.example.com
+ADMIN_PASSWORD=choose-a-long-password   # optional, first start only; otherwise use the setup token in the logs
 ```
 
 Prefer a bind mount to a named volume? Replace the volume line with `- ./data:/data` and
@@ -32,7 +34,7 @@ Dispatcharr too.
 
 `deploy/kubernetes.yaml` contains a PVC, a single-replica `Recreate` Deployment with probes on `/healthz`, and a
 Service. Push the image to your registry, adjust `image:` and `PUBLIC_URL`, then `kubectl apply -f`.
-Do not scale beyond one replica.
+Do not scale beyond one replica. To keep the data in PostgreSQL instead of SQLite, add the `DB_*` variables (password from a Secret): see [POSTGRES.md](POSTGRES.md#kubernetes).
 
 ### Without Docker
 
@@ -124,10 +126,11 @@ Other tips:
 
 | Symptom | What to check |
 |---|---|
-| Channel won't start in the player | Open `http://SERVER:8080/healthz` and the Dashboard. Try `mpv http://SERVER:8080/stream.ts` to rule out the player. Check the stream URL inside `playlist.m3u` is reachable *from the player/Dispatcharr* - set `PUBLIC_URL` if it shows the wrong host. |
+| Channel won't start in the player | Open `http://SERVER:8080/healthz` and the Dashboard. Try `mpv "http://SERVER:8080/stream.ts?apikey=KEY"` to rule out the player (a 401 means the key is missing or wrong). Check the stream URL inside `playlist.m3u` is reachable *from the player/Dispatcharr* - set `PUBLIC_URL` if it shows the wrong host. |
 | Holding slate (logo on black) instead of videos | Dashboard -> *Stream health* shows the last error. Usually no internet/DNS in the container, or YouTube is refusing the IP. |
 | Many items flip to `error`/failures in the log | yt-dlp is out of date: `docker compose restart` (it updates on start), or rebuild the image. |
 | "Sign in to confirm you're not a bot" | YouTube is challenging your IP (common on VPS/VPN). Use a residential connection, or export YouTube cookies to `/data/cookies.txt` and set `YTDLP_COOKIES=/data/cookies.txt`. Checks pause automatically while rate-limited. |
+| Videos that are just an album cover or a still image | Library -> *Find still images…* -> *Scan unchecked videos*. It grabs seven small frames across each music video (about 4 s each, so roughly an hour for a library of a thousand; it runs in the background and uses almost no bandwidth) and lists those that never change. Tick the ones to remove and *Delete selected*, or *Keep selected* to stop a video being listed. Lyric videos are not flagged. Idents are not scanned. New videos are scanned the next time you run it. |
 | A video is the wrong one / audio-only | Library -> *Edit* -> fix metadata, or delete it and add the right URL. |
 | Video shown as unavailable but plays on youtube.com | Edit -> tick *clear and re-check*, or select it -> *Check availability*. Age-restricted and geo-blocked videos cannot be played without cookies. |
 | Stutter at every video change in `copy` mode | Expected with some players (resolution changes mid-stream). Use `overlay` mode. |
@@ -135,7 +138,8 @@ Other tips:
 | Guide empty in Dispatcharr | Refresh the EPG source; make sure the channel's EPG is set to `kerrang00s.tv`. If you changed *Channel ID* in Settings, re-match it. |
 | Logo too big/small/misplaced | Settings -> Stream -> logo width/margins/opacity. Applies from the next item. |
 | Artist/title caption unwanted, too early/late or misplaced | Settings -> Stream -> caption options (on/off, start time, duration, margins, font file). Music videos only; not available in `copy` mode. Applies from the next item. |
-| Forgot the UI password | It is only the `ADMIN_PASSWORD` environment variable - change it and restart. |
+| Forgot the UI password | `docker exec -it kerrang-tv-00s python -m app.admin reset-password USERNAME`. `ADMIN_PASSWORD` only creates the first account. |
+| Voting, QR codes or messages | See [AUDIENCE.md](AUDIENCE.md#troubleshooting). |
 
 Logs are JSON lines (`docker compose logs kerrang | jq .`): `client connected`, `item failed, skipping`,
 `playback interrupted`, `availability check`, `broadcast session ended`...
@@ -187,4 +191,6 @@ install via *Add content -> Import a manifest*.
 git pull && docker compose up -d --build
 ```
 
-The database schema is created/extended automatically; settings you have not changed pick up new defaults.
+The database schema is created/extended automatically (versioned migrations, see [AUDIENCE.md](AUDIENCE.md#database-migrations)); settings you have not changed pick up new defaults.
+
+The release that added audience interaction also added the control room login. On the first start after upgrading, create the administrator (setup token in the logs, `ADMIN_PASSWORD`, or `python -m app.admin create-user`) and set `AUDIENCE_PUBLIC_URL`. Back up `/data` first.

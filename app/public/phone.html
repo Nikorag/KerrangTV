@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101010">
+<title>Text the studio</title>
+<link rel="stylesheet" href="/p/phone.css">
+</head>
+<body>
+<main class="stage">
+  <div class="phone" id="phone" aria-label="Text the studio">
+    <div class="speaker" aria-hidden="true"></div>
+    <div class="plate" aria-hidden="true"><span id="plate">3210</span></div>
+    <div class="bezel">
+      <div class="lcd" id="lcd" tabindex="0" role="application" aria-label="Phone screen. Use the keypad or your keyboard.">
+        <div class="status" aria-hidden="true">
+          <span class="signal"><i></i><i></i><i></i><i></i></span>
+          <span id="st-title">TXT</span>
+          <span class="battery"><i></i><i></i><i></i></span>
+        </div>
+        <div class="screen" id="screen"></div>
+        <div class="softbar" aria-hidden="true"><span id="sk-left"></span><span id="sk-right"></span></div>
+      </div>
+      <textarea id="native" class="native" maxlength="400" autocomplete="off" autocapitalize="sentences"
+                spellcheck="false" aria-label="Type here"></textarea>
+    </div>
+    <div class="live sr" id="live" aria-live="polite"></div>
+    <div class="keys">
+      <div class="navrow">
+        <button class="key c" id="k-c" aria-label="Clear / back">C</button>
+        <button class="key navi" id="k-ok" aria-label="Select"><span></span></button>
+        <div class="arrows">
+          <button class="key arr" id="k-up" aria-label="Up">&#9650;</button>
+          <button class="key arr" id="k-down" aria-label="Down">&#9660;</button>
+        </div>
+      </div>
+      <div class="pad" id="pad"></div>
+    </div>
+  </div>
+  <p class="foot" id="foot"></p>
+</main>
+<noscript><p class="noscript">This page needs JavaScript.</p></noscript>
+<script src="/p/phone.js"></script>
+</body>
+</html>

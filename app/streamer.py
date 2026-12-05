@@ -26,8 +26,9 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from . import graphics, qr
 from .config import Config
-from .db import DB
+from .db import Database
 from .library import Library
 from .scheduler import Scheduler
 from .settings import PRIMARY, Settings
@@ -121,7 +122,7 @@ class FFmpegCaps:
                                                          stderr=asyncio.subprocess.STDOUT)
                 out, _ = await asyncio.wait_for(p.communicate(), 15)
                 return out.decode("utf-8", "replace")
-            except (OSError, asyncio.TimeoutError):
+            except (TimeoutError, OSError):
                 return ""
         v = await run("-version")
         m = re.search(r"ffmpeg version (\S+)", v)
@@ -140,7 +141,7 @@ class _ChannelLog(logging.LoggerAdapter):
 
 
 class Broadcaster:
-    def __init__(self, cfg: Config, db: DB, settings: Settings, sched: Scheduler, lib: Library, yt: YouTube,
+    def __init__(self, cfg: Config, db: Database, settings: Settings, sched: Scheduler, lib: Library, yt: YouTube,
                  slug: str = PRIMARY, caps: FFmpegCaps | None = None) -> None:
         self.cfg, self.db, self.settings, self.sched, self.lib, self.yt = cfg, db, settings, sched, lib, yt
         self.slug = slug
@@ -169,6 +170,11 @@ class Broadcaster:
         self.last_data_at: float | None = None
         self.events: deque[dict[str, Any]] = deque(maxlen=60)
         self._rate_window: deque[tuple[float, int]] = deque(maxlen=20)
+        # audience graphics (QR badge, ticker, vote card). Optional by construction: if the audience service
+        # is absent or anything about the graphics fails, the channel plays on without them.
+        self.audience: Any = None
+        self._gfx_strikes = 0
+        self._gfx_off_until = 0.0
 
     # -- logo ---------------------------------------------------------------
     @property
@@ -218,7 +224,7 @@ class Broadcaster:
                 c.q.put_nowait(None)
                 self.log.warning("dropped slow client", extra={"peer": c.peer})
 
-    def _emit(self, data: bytes, tsclock: "TsClock | None" = None) -> None:
+    def _emit(self, data: bytes, tsclock: TsClock | None = None) -> None:
         """Re-align to TS packet boundaries so late joiners always start on a sync byte."""
         buf = self._remainder + data
         usable = len(buf) - (len(buf) % TS)
@@ -329,6 +335,9 @@ class Broadcaster:
                     self.sched.mark(entry, "skipped", f"item is {item['status'] if item['enabled'] else 'disabled'}")
                     continue
 
+                if item["source"] == "system" and not await self._system_ready(entry, item):
+                    self.sched.mark(entry, "skipped", "nothing to show for this system item")
+                    continue
                 self.current = {"entry_id": entry["id"], "item_id": item["id"], "title": item["title"],
                                 "artist": item["artist"], "category": item["category"], "started": now, "offset": offset}
                 try:
@@ -369,7 +378,7 @@ class Broadcaster:
         self.log.warning("item failed, skipping", extra={"item": item["id"], "video": item.get("video_id"),
                                                     "reason": e.reason, "status": e.status})
         self.sched.mark(entry, "failed", e.reason)
-        if not e.transient:
+        if not e.transient and item.get("source") != "system":
             fails = (item["fail_count"] or 0) + 1
             upd: dict[str, Any] = {"fail_count": fails}
             if e.status in ("private", "deleted", "age_restricted", "geo_blocked", "unavailable"):
@@ -405,8 +414,13 @@ class Broadcaster:
 
     async def _play_entry(self, entry: dict, offset: float) -> None:
         item = entry["item"]
+        if item["source"] == "system":
+            await self._play_system(entry, offset)
+            return
         attempts = 0
         force = False
+        gfx: dict | None = None
+        gfx_done = False
         while True:
             inputs, real_dur = await self._inputs(item, force)
             if self._skip.is_set():        # skipped while the source was being looked up
@@ -419,10 +433,14 @@ class Broadcaster:
             if remaining < 1.0:
                 return
             self.state = "playing"
+            if not gfx_done:                 # decided once per item: it claims ticker messages
+                gfx, gfx_done = self._graphics(item, offset, remaining), True
             cmd = self.build_cmd(inputs, offset, remaining, self.ts_offset, first=self.ts_offset == 0.0,
-                                 caption=self._caption(item, offset, entry["duration"]))
+                                 caption=self._caption(item, offset, entry["duration"]), gfx=gfx)
             ok, emitted, err = await self._run_ffmpeg(cmd)
             self._advance(emitted)
+            if gfx:
+                self._gfx_result(ok or emitted > 2.0)
             if self._skip.is_set() or not self._should_run():
                 return
             if ok or remaining - emitted < 4.0:
@@ -430,6 +448,9 @@ class Broadcaster:
             # ffmpeg died or stalled early: expired URL, network blip, throttling...
             attempts += 1
             self.ffmpeg_restarts += 1
+            if gfx:                          # whatever went wrong, the retry runs without the audience graphics
+                self.log.warning("retrying without audience graphics")
+                gfx = None
             offset += emitted
             self.log.warning("playback interrupted", extra={"item": item["id"], "at": round(offset, 1), "attempt": attempts,
                                                        "err": err[-300:]})
@@ -450,6 +471,180 @@ class Broadcaster:
         stepping backwards are not."""
         if emitted > 0:
             self.ts_offset += emitted + (0.2 if self.settings["stream"]["mode"] == "copy" else 0.022)
+
+    # -- audience graphics: QR badge, ticker, vote card -----------------------
+    def _gfx_dir(self) -> Path:
+        d = self.cfg.data_dir / "gfx"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _write_text(self, name: str, text: str) -> Path:
+        p = self._gfx_dir() / name
+        if not p.exists() or p.read_text(encoding="utf-8") != text:
+            p.write_text(text, encoding="utf-8")
+        return p
+
+    def _gfx_result(self, ok: bool) -> None:
+        """Three runs in a row that broke while carrying graphics switch them off for ten minutes."""
+        if ok:
+            self._gfx_strikes = 0
+            return
+        self._gfx_strikes += 1
+        if self._gfx_strikes >= 3:
+            self._gfx_off_until = time.time() + 600
+            self._gfx_strikes = 0
+            self._error("audience graphics disabled for 10 minutes after repeated encoder failures (see logs)")
+
+    def _graphics(self, item: dict, seek: float, run_seconds: float) -> dict | None:
+        """What to draw over this item (or None). Never raises: the stream matters more than the overlay."""
+        if self.audience is None or self.settings["stream"]["mode"] == "copy" or item.get("source") == "system":
+            return None
+        if time.time() < self._gfx_off_until:
+            return None
+        try:
+            return self._graphics_plan(item, seek, run_seconds)
+        except Exception:  # noqa: BLE001
+            self.log.exception("audience graphics unavailable for this item")
+            return None
+
+    def _graphics_plan(self, item: dict, seek: float, run_seconds: float) -> dict | None:
+        s = self.settings["stream"]
+        aud = self.audience
+        cfg = aud.icfg(self.slug)
+        font, pixel = graphics.find_font(self.cfg.pixel_font)
+        if not font:
+            return None
+        w, h = int(s["width"]), int(s["height"])
+        plan: dict[str, Any] = {"font": font}
+        url = aud.interaction_url(self.slug) if cfg["qr_enabled"] else None
+        corner = graphics.corner_for(str(cfg["qr_corner"]))
+        badge = None
+        if url:
+            px = int(cfg["qr_module_px"])
+            size = qr.png_size(url, px)
+            from .textutil import ticker_text as ascii_text
+            label = ascii_text(str(cfg["qr_label"])).upper()
+            layout = graphics.badge_layout(w, h, corner, size, label, int(cfg["qr_margin_x"]), int(cfg["qr_margin_y"]), pixel)
+            files = [self._write_text(f"label-{self.slug}-{i}.txt", line) for i, line in enumerate(layout["lines"])]
+            badge = {"png": self._qr_cache().path(url, px), "layout": layout, "label_files": files,
+                     "mode": str(cfg.get("qr_mode") or "caption")}
+            plan["badge"] = badge
+            if corner == "bl":
+                plan["caption_lift"] = (layout["box"][3] - layout["box"][1]) + 8
+        if cfg["ticker_enabled"] and cfg["messages_enabled"] and item.get("category") == "music_video":
+            self._ticker_plan(plan, badge, cfg, seek, run_seconds, w, h, pixel, corner)
+        return plan if (plan.get("badge") or plan.get("ticker")) else None
+
+    def _ticker_plan(self, plan: dict, badge: dict | None, cfg: dict, seek: float, run_seconds: float,
+                     w: int, h: int, pixel: bool, corner: str) -> None:
+        from .textutil import ticker_text as ascii_text
+        aud = self.audience
+        a = max(0.0, float(cfg["ticker_start"]) - seek)
+        if run_seconds - a < 12 or not aud.ticker_due(self.slug):
+            return
+        msgs = aud.claim_ticker(self.slug)
+        if not msgs:
+            return
+        for m in msgs:
+            m["nick"], m["body"] = ascii_text(m["nick"]), ascii_text(m["body"])
+        text = graphics.ticker_text([m for m in msgs if m["body"]])
+        if not text:
+            return
+        layout = graphics.ticker_layout(w, h, badge["layout"]["box"] if badge else None, corner if badge else None, pixel,
+                                        int(cfg["qr_margin_y"]))
+        label = ascii_text(str(cfg["ticker_label"])).upper()
+        label_w = int(len(label) * layout["glyph"] + 2 * layout["pad"]) if label else 0
+        speed = float(cfg["ticker_speed"])
+        b = min(a + graphics.ticker_seconds(layout, len(text), label_w, speed, float(cfg["ticker_seconds"])), run_seconds - 1.0)
+        if b - a < 6:
+            return
+        plan["ticker"] = {"layout": layout, "a": a, "b": b, "speed": speed, "label_chars": len(label),
+                          "text_file": self._write_text(f"ticker-{self.slug}.txt", text),
+                          "label_file": self._write_text(f"ticker-label-{self.slug}.txt", label or " "),
+                          "background": cfg["ticker_background"], "accent": cfg["ticker_color"],
+                          "text_colour": cfg["ticker_text_color"], "messages": [m["id"] for m in msgs]}
+
+    def _qr_cache(self) -> qr.QRCache:
+        if getattr(self, "_qrc", None) is None:
+            self._qrc = qr.QRCache(self.cfg.data_dir / "qr")
+        return self._qrc
+
+    # -- the voting ident (a system item: no source to fetch, drawn from a prepared card) --------
+    async def _system_ready(self, entry: dict, item: dict) -> bool:
+        if not self.audience or not str(item.get("location") or "").startswith("vote-ident:"):
+            return False
+        try:
+            info = self.audience.ident_info(self.slug, entry["id"])
+            return bool(info) and bool(await self._vote_card(info))
+        except Exception:  # noqa: BLE001
+            self.log.exception("could not prepare the voting ident")
+            return False
+
+    async def _vote_card(self, info: dict) -> Path | None:
+        """Render (once per poll) the full-frame card: heading, the choices, the poll's own QR code."""
+        s = self.settings["stream"]
+        w, h = int(s["width"]), int(s["height"])
+        path = self._gfx_dir() / f"card-{self.slug}-{info['token']}-{w}x{h}.png"
+        if path.is_file():
+            return path
+        font, pixel = graphics.find_font(self.cfg.pixel_font)
+        if not font:
+            return None
+        from .textutil import ticker_text as ascii_text
+        qr_px_mod = max(4, round(h / 100))
+        qr_png = self._qr_cache().path(info["url"], qr_px_mod)
+        qr_px = qr.png_size(info["url"], qr_px_mod)
+        files: dict[str, Path] = {}
+
+        def put(name: str, text: str) -> None:
+            files[name] = self._write_text(f"card-{self.slug}-{info['token']}-{name}.txt", text)
+        put("head1", "YOU DECIDE"); put("head2", "WHAT PLAYS NEXT!"); put("sub", "SCAN THE CODE AND CHOOSE A SONG")
+        put("scan", "SCAN TO VOTE"); put("cdlabel", graphics.CD_LABEL)
+        limit = max(14, int((w - 2 * int(w * 0.055) - qr_px - 40) / graphics.glyph_width(pixel, graphics.pixel_size(h, 0.034))))
+        for i, c in enumerate(info["choices"], 1):
+            line = f"{i}. {ascii_text(c['artist']).upper()} - {ascii_text(c['title']).upper()}"
+            put(f"c{i}", line if len(line) <= limit else line[:limit - 2].rstrip() + "..")
+        accent = self.settings["interaction"]["ticker_color"]
+        flt = graphics.card_filter(w, h, font, pixel, accent, files, qr_px, len(info["choices"]))
+        tmp = path.with_suffix(".tmp.png")
+        cmd = [self.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+               "-f", "lavfi", "-i", f"color=c=0x0B0B0D:s={w}x{h}:r=1:d=1", "-i", str(self.logo_path), "-i", str(qr_png),
+               "-filter_complex", flt, "-frames:v", "1", str(tmp)]
+        proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        _, err = await asyncio.wait_for(proc.communicate(), 30)
+        if proc.returncode != 0 or not tmp.is_file():
+            self.log.error("vote card render failed", extra={"err": err.decode(errors="replace")[-300:]})
+            return None
+        tmp.replace(path)
+        return path
+
+    JINGLE = ("aevalsrc='0.22*sin(2*PI*t*(523+262*floor(t*5)))*exp(-7*mod(t,0.2))*lt(t,1.0)|"
+              "0.22*sin(2*PI*t*(523+262*floor(t*5)))*exp(-7*mod(t,0.2))*lt(t,1.0)':s=48000")
+
+    async def _play_system(self, entry: dict, offset: float) -> None:
+        info = self.audience.ident_info(self.slug, entry["id"]) if self.audience else None
+        card = await self._vote_card(info) if info else None
+        if not card:
+            raise PlayFailed("voting card unavailable", "skipped", transient=True)
+        s = self.settings["stream"]
+        w, h, fps = int(s["width"]), int(s["height"]), int(s["fps"])
+        remaining = entry["duration"] - offset
+        if remaining < 1.0:
+            return
+        font, pixel = graphics.find_font(self.cfg.pixel_font)
+        cd_x, cd_y, mid = graphics.countdown_box(w, h, pixel)
+        # the card already carries the label; here only the digits tick, counted from the ident's start
+        extra = graphics.countdown_filter(font, float(info["duration"]), cd_x, cd_y, mid, offset=float(offset)) if font and info else ""
+        cmd = [self.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:2",
+               "-re", "-loop", "1", "-framerate", str(fps), "-i", str(card),
+               "-re", "-f", "lavfi", "-i", self.JINGLE]
+        cmd += self._output_args({**s, "logo_enabled": False}, "0:v:0", "1:a:0", 2, remaining, self.ts_offset,
+                                 force_encode=True, extra_chain=extra)
+        self.state = "playing"
+        ok, emitted, err = await self._run_ffmpeg(self._hoist(cmd))
+        self._advance(emitted)
+        if not ok and remaining - emitted >= 4.0 and not self._skip.is_set() and self._should_run():
+            raise PlayFailed(f"voting ident failed: {err[-200:]}", "error", transient=True)
 
     # -- "now playing" caption ---------------------------------------------
     FONT_CANDIDATES = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -481,7 +676,7 @@ class Broadcaster:
             return None
         return artist, title, max(0.0, start - seek), end - seek
 
-    def _caption_filter(self, cap: tuple[str, str, float, float], w: int, h: int) -> str:
+    def _caption_filter(self, cap: tuple[str, str, float, float], w: int, h: int, lift: int = 0) -> str:
         font = self._caption_font()
         if not font:
             if not getattr(self, "_font_warned", False):
@@ -493,7 +688,7 @@ class Broadcaster:
         big, small = max(12, round(h * 0.058)), max(10, round(h * 0.044))
         pad = max(4, round(h * 0.017))
         x = max(0, int(self.settings["stream"]["caption_margin_x"]))
-        bottom = max(0, int(self.settings["stream"]["caption_margin_y"]))
+        bottom = max(0, int(self.settings["stream"]["caption_margin_y"])) + lift     # clear of the QR badge
         fade = 0.4
         alpha = f"if(lt(t,{a + fade:.2f}),(t-{a:.2f})/{fade},if(gt(t,{b - fade:.2f}),({b:.2f}-t)/{fade},1))"
         lines = [(artist.upper(), big, "white", "black@0.78"), (title, small, "black", "white@0.9")]
@@ -510,7 +705,8 @@ class Broadcaster:
         return out
 
     def build_cmd(self, inputs: list[StreamInput], seek: float, duration: float, ts_offset: float,
-                  first: bool = False, caption: tuple[str, str, float, float] | None = None) -> list[str]:
+                  first: bool = False, caption: tuple[str, str, float, float] | None = None,
+                  gfx: dict | None = None) -> list[str]:
         s = self.settings["stream"]
         cmd = [self.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:2"]
         for inp in inputs:
@@ -537,7 +733,7 @@ class Broadcaster:
         vi = next((i for i, x in enumerate(inputs) if x.has_video), 0)
         ai = next((i for i, x in enumerate(inputs) if x.has_audio and (len(inputs) == 1 or not x.has_video)), vi)
         return self._hoist(cmd + self._output_args(s, f"{vi}:v:0", f"{ai}:a:0?", len(inputs), duration, ts_offset,
-                                                   caption=caption))
+                                                   caption=caption, gfx=gfx))
 
     @staticmethod
     def _hoist(cmd: list[str]) -> list[str]:
@@ -551,7 +747,8 @@ class Broadcaster:
 
     def _output_args(self, s: dict, vmap: str, amap: str, n_inputs: int, duration: float, ts_offset: float,
                      force_encode: bool = False, center_logo: bool = False,
-                     caption: tuple[str, str, float, float] | None = None) -> list[str]:
+                     caption: tuple[str, str, float, float] | None = None, gfx: dict | None = None,
+                     extra_chain: str = "") -> list[str]:
         w, h, fps = int(s["width"]), int(s["height"]), int(s["fps"])
         args: list[str] = []
         if s["mode"] == "copy" and not force_encode:
@@ -573,8 +770,28 @@ class Broadcaster:
                 # than overlay's default).
                 chain += (f"[base];[{n_inputs}:v]scale={lw}:-2:flags=lanczos,format=yuva420p,"
                           f"colorchannelmixer=aa={opacity:.3f}[logo];[base][logo]overlay={pos}:format=yuv420")
+            nxt = n_inputs + (1 if logo else 0)             # index of the next extra -i
+            badge, window = (gfx or {}).get("badge"), None
+            if badge and badge.get("mode", "caption") == "caption":
+                if caption:
+                    window = (caption[2], caption[3])        # on screen exactly while the caption is
+                else:
+                    badge = None                             # no caption this run (ident, joined late): no QR either
+            if badge:
+                args += ["-i", str(badge["png"])]
+                en = f":enable='between(t,{window[0]:.2f},{window[1]:.2f})'" if window else ""
+                chain += (f"[bq];[{nxt}:v]format=yuv420p[qrimg];[bq][qrimg]overlay={badge['layout']['qx']}:{badge['layout']['qy']}"
+                          f":format=yuv420{en}" + graphics.badge_filters(badge["layout"], (gfx or {})["font"], badge["label_files"], window))
+                nxt += 1
+            if gfx and gfx.get("ticker"):
+                t = gfx["ticker"]
+                args += ["-f", "lavfi", "-i", graphics.ticker_source(t["layout"], t["background"], fps)]
+                chain += (f"[bt];[{nxt}:v]{graphics.ticker_chain(t['layout'], gfx['font'], t['text_file'], t['label_file'], t['label_chars'], t['speed'], t['a'], t['b'], t['accent'], t['text_colour'])}[tick];"
+                          f"[bt][tick]{graphics.ticker_overlay(t['layout'], t['a'], t['b'], h)}")
+                nxt += 1
             if caption:
-                chain += self._caption_filter(caption, w, h)
+                chain += self._caption_filter(caption, w, h, lift=(gfx or {}).get("caption_lift", 0) if badge else 0)
+            chain += extra_chain
             enc = str(s.get("encoder") or "libx264")
             vb = int(s["video_bitrate_k"])
             rate = ["-b:v", f"{vb}k", "-maxrate", f"{int(vb * 1.25)}k", "-bufsize", f"{vb * 2}k", "-g", str(fps * 2)]
@@ -664,9 +881,9 @@ class Broadcaster:
             while True:
                 try:
                     chunk = await asyncio.wait_for(proc.stdout.read(READ_SIZE), timeout=1.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     last = self.last_data_at if got_data else started
-                    if time.time() - last > stall:
+                    if time.time() - (last or started) > stall:
                         stalled = True
                         break
                     if not got_data:

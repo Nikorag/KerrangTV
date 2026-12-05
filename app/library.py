@@ -12,9 +12,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .db import DB
+from . import stills
+from .db import Database
 from .settings import CATEGORIES, CHANNELS, Settings
-from .youtube import YouTube, YouTubeError, parse_playlist_id, parse_video_id, thumb_url
+from .youtube import YouTube, YouTubeError, parse_playlist_id, parse_video_id, thumb_url, watch_url
 
 log = logging.getLogger("library")
 
@@ -127,18 +128,21 @@ class Jobs:
 
 
 class Library:
-    def __init__(self, db: DB, settings: Settings, yt: YouTube, media_dir: Path, ffprobe: str = "ffprobe") -> None:
+    def __init__(self, db: Database, settings: Settings, yt: YouTube, media_dir: Path, ffprobe: str = "ffprobe",
+                 ffmpeg: str = "ffmpeg") -> None:
+        self.ffmpeg = ffmpeg
         self.db, self.settings, self.yt = db, settings, yt
         self.media_dir = Path(media_dir)
         self.ffprobe = ffprobe
         self.jobs = Jobs()
+        self.still_state = {"running": False}
         self.check_state = {"running": False, "last_run": None, "last_result": "", "checked_total": 0}
         self.on_unavailable = None      # callback(item_id): lets the scheduler drop future airings
 
     # -- queries ------------------------------------------------------------
     def list_items(self, q: str = "", category: str = "", status: str = "", genre: str = "", enabled: str = "",
                    sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "") -> dict[str, Any]:
-        where, args = [], []
+        where, args = ["source <> 'system'"], []       # system items (the voting ident) are not library content
         if channel:
             where.append("(channels = '' OR (',' || channels || ',') LIKE ?)")
             args.append(f"%,{channel},%")
@@ -168,19 +172,19 @@ class Library:
     def counts(self) -> dict[str, int]:
         r = self.db.one("""
             SELECT COUNT(*) total,
-              SUM(category='music_video') videos,
-              SUM(category='music_video' AND enabled=1 AND status IN ('ok','unchecked') AND duration>0) videos_available,
-              SUM(category IN ('ident','bumper','interstitial','promo')) interstitials,
-              SUM(category IN ('ident','bumper','interstitial','promo') AND enabled=1 AND status IN ('ok','unchecked') AND duration>0) interstitials_available,
-              SUM(status NOT IN ('ok','unchecked')) unavailable,
-              SUM(status='unchecked') unchecked,
-              SUM(enabled=0) disabled
-            FROM items""")
+              SUM(CASE WHEN category='music_video' THEN 1 ELSE 0 END) videos,
+              SUM(CASE WHEN category='music_video' AND enabled=1 AND status IN ('ok','unchecked') AND duration>0 THEN 1 ELSE 0 END) videos_available,
+              SUM(CASE WHEN category IN ('ident','bumper','interstitial','promo') THEN 1 ELSE 0 END) interstitials,
+              SUM(CASE WHEN category IN ('ident','bumper','interstitial','promo') AND enabled=1 AND status IN ('ok','unchecked') AND duration>0 THEN 1 ELSE 0 END) interstitials_available,
+              SUM(CASE WHEN status NOT IN ('ok','unchecked') THEN 1 ELSE 0 END) unavailable,
+              SUM(CASE WHEN status='unchecked' THEN 1 ELSE 0 END) unchecked,
+              SUM(CASE WHEN enabled=0 THEN 1 ELSE 0 END) disabled
+            FROM items WHERE source <> 'system'""")
         return {k: int(r[k] or 0) for k in r.keys()}
 
     def facets(self) -> dict[str, list]:
         return {
-            "genres": [r["genre"] for r in self.db.q("SELECT DISTINCT genre FROM items WHERE genre<>'' ORDER BY genre")],
+            "genres": [r["genre"] for r in self.db.q("SELECT DISTINCT genre FROM items WHERE genre<>'' AND source<>'system' ORDER BY genre")],
             "categories": CATEGORIES,
         }
 
@@ -188,7 +192,7 @@ class Library:
         keys = ("source", "video_id", "location", "title", "artist", "duration", "year", "genre", "category",
                 "weight", "enabled", "status", "channels")
         return {"version": 1, "exported_at": time.time(),
-                "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items ORDER BY artist, title")]}
+                "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items WHERE source<>'system' ORDER BY artist, title")]}
 
     # -- insertion ----------------------------------------------------------
     def add_record(self, rec: dict[str, Any], via: str = "manual") -> tuple[int | None, str]:
@@ -364,7 +368,7 @@ class Library:
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
             out, _ = await asyncio.wait_for(p.communicate(), 30)
             return max(0.0, float(out.decode().strip() or 0))
-        except (OSError, ValueError, asyncio.TimeoutError):
+        except (TimeoutError, OSError, ValueError):
             return 0.0
 
     async def scan_local(self, category: str = "ident") -> dict[str, int]:
@@ -464,7 +468,7 @@ class Library:
             else:
                 cutoff = time.time() - self.settings["checks"]["recheck_hours"] * 3600
                 rows = [dict(r) for r in self.db.q(
-                    "SELECT * FROM items WHERE last_checked IS NULL OR last_checked < ? "
+                    "SELECT * FROM items WHERE source<>'system' AND (last_checked IS NULL OR last_checked < ?) "
                     "ORDER BY (status='unchecked') DESC, last_checked IS NOT NULL, last_checked LIMIT ?", (cutoff, limit))]
             for i, item in enumerate(rows):
                 st = await self.check_item(item)
@@ -481,6 +485,88 @@ class Library:
             self.check_state.update(running=False, last_run=time.time(), last_result=json.dumps(res))
             self.check_state["checked_total"] += res["checked"]
         return res
+
+    # -- still-image videos ---------------------------------------------------
+    async def _still_source(self, item: dict) -> tuple[str, dict[str, str]] | None:
+        """Something ffmpeg can seek in cheaply: the local file, or YouTube's smallest video-only stream."""
+        if item["source"] == "local":
+            p = self.local_path(item)
+            return (str(p), {}) if p.is_file() else None
+        if item["source"] == "youtube" and item["video_id"]:
+            info = await self.yt._extract(watch_url(item["video_id"]),
+                                          format="wv*[height>=144][vcodec^=avc1]/wv*[height>=144]/w[height>=144]/w")
+            f = (info.get("requested_formats") or [info])[0]
+            return (f["url"], dict(f.get("http_headers") or info.get("http_headers") or {})) if f.get("url") else None
+        return None
+
+    async def scan_still(self, item: dict) -> str:
+        """Analyse one item and remember the verdict. Returns still | moving | unknown | transient."""
+        try:
+            src = await self._still_source(item)
+        except YouTubeError as e:
+            if e.transient:
+                return "transient"
+            src = None
+        if not src:
+            return "unknown"
+        res = await stills.analyse(self.ffmpeg, src[0], float(item["duration"] or 0), src[1])
+        old = self.db.one("SELECT kept FROM stills WHERE item_id=?", (item["id"],))
+        self.db.x("INSERT INTO stills(item_id, verdict, motion, changed, samples, scanned_at, kept) VALUES(?,?,?,?,?,?,?) "
+                  "ON CONFLICT(item_id) DO UPDATE SET verdict=excluded.verdict, motion=excluded.motion, changed=excluded.changed, "
+                  "samples=excluded.samples, scanned_at=excluded.scanned_at, kept=excluded.kept",
+                  (item["id"], res["verdict"], res["motion"], res["changed"], res["samples"], time.time(),
+                   old["kept"] if old and res["verdict"] == "still" else 0))
+        return res["verdict"]
+
+    def still_candidates(self, scope: str = "unscanned") -> list[dict]:
+        where = "i.source IN ('youtube','local') AND i.category='music_video'"
+        if scope != "all":
+            where += " AND s.item_id IS NULL"
+        return [dict(r) for r in self.db.q(
+            f"SELECT i.* FROM items i LEFT JOIN stills s ON s.item_id=i.id WHERE {where} ORDER BY i.id")]
+
+    def start_still_scan(self, ids: list[int] | None = None, scope: str = "unscanned") -> dict[str, Any]:
+        rows = [r for r in (self.db.item(i) for i in ids) if r] if ids is not None else self.still_candidates(scope)
+        job = self.jobs.new("stills", len(rows))
+        job["found"] = 0
+
+        async def run() -> None:
+            if self.still_state["running"]:
+                job["errors"].append("a scan is already running")
+                job["finished"] = True
+                return
+            self.still_state["running"] = True
+            transient = 0
+            try:
+                for item in rows:
+                    v = await self.scan_still(dict(item))
+                    if v == "transient":
+                        transient += 1
+                        if time.time() < self.yt.rate_limited_until or transient >= 3:
+                            job["errors"].append("stopped early: YouTube could not be reached or is rate limiting; run it again later")
+                            break
+                    else:
+                        job["found"] += v == "still"
+                    job["done"] += 1
+                    await asyncio.sleep(0.5)
+            finally:
+                self.still_state["running"] = False
+                job["finished"] = True
+
+        self.jobs.spawn(self._guard(run(), job))
+        return job
+
+    def stills(self) -> dict[str, Any]:
+        rows = [dict(r) for r in self.db.q(
+            "SELECT i.id, i.artist, i.title, i.year, i.duration, i.thumbnail, i.source, i.video_id, i.enabled, "
+            "s.motion, s.changed, s.scanned_at FROM stills s JOIN items i ON i.id=s.item_id "
+            "WHERE s.verdict='still' AND s.kept=0 ORDER BY i.artist COLLATE NOCASE, i.title COLLATE NOCASE")]
+        counts = {r["verdict"]: r["c"] for r in self.db.q("SELECT verdict, COUNT(*) c FROM stills GROUP BY verdict")}
+        return {"items": rows, "scanned": counts, "unscanned": len(self.still_candidates()), "running": self.still_state["running"]}
+
+    def keep_stills(self, ids: list[int]) -> None:
+        for i in ids:
+            self.db.x("UPDATE stills SET kept=1 WHERE item_id=?", (int(i),))
 
     def start_check(self, ids: list[int] | None, limit: int = 6) -> dict[str, Any]:
         job = self.jobs.new("check", len(ids) if ids is not None else limit)

@@ -41,7 +41,7 @@ async def ensure_builtin_ident(ffmpeg: str, logo: Path, media_dir: Path, channel
     try:
         p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
         _, err = await asyncio.wait_for(p.communicate(), 60)
-    except (OSError, asyncio.TimeoutError) as e:
+    except (TimeoutError, OSError) as e:
         log.warning("could not render built-in ident: %s", e)
         return None
     if p.returncode != 0 or not tmp.is_file():

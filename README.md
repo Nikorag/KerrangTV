@@ -73,7 +73,10 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 - **Three channels, one library.** Kerrang!, Scuzz and P-Rock share the videos but each has its own schedule, logo, guide entry, idents and scheduling rules.
 - **Flavour by weighting.** A channel's character comes from its genre weights and artist weights. Turn metal up on Scuzz, turn it off on P-Rock. Any video can also be limited to particular channels.
 - **983 items out of the box.** 970 music videos (2000 to 2009 focus) plus period idents, continuity and promos. Add more at any time: single URL, playlist, URL list, YouTube search, CSV or JSON manifest, or your own local files.
-- **Station logo and now-playing caption.** Logo top-right with configurable size, position and opacity. Artist and title bottom-left for a few seconds at the start of each music video. No tickers, no modern streaming furniture.
+- **Station logo and now-playing caption.** Logo top-right with configurable size, position and opacity. Artist and title bottom-left for a few seconds at the start of each music video.
+- **Audience interaction.** Viewers scan a QR code on screen to vote on what plays next, text the studio from a Nokia-style web page (messages scroll across a retro ticker once you approve them) and request songs or artists. Everything is moderated from the control room and never interrupts playback. See [docs/AUDIENCE.md](docs/AUDIENCE.md).
+- **Login-protected control room.** Scrypt-hashed accounts, sessions, CSRF protection and login throttling. No default password.
+- **Still-image finder.** *Library → Find still images* checks a few frames of each music video and lists the ones that are only an album cover or a still picture, so you can delete them in one go.
 - **Sensible rotation.** No repeats within a window you choose, artist separation, an ident after every few videos, year weighting, and optional themed blocks such as a nu-metal hour on Friday night.
 - **Light.** One container and one Python process. An encoder runs only for a channel somebody is watching, at roughly 0.6 to 0.75 of a CPU core each. Idle cost is about 0% CPU and 100 MB of RAM. No GPU needed.
 - **Self-healing.** Dead, private or blocked videos are detected and skipped. Expired YouTube URLs are fetched again. A network outage shows a holding card and recovers on its own.
@@ -125,12 +128,14 @@ Open **http://localhost:8080**. The library is loaded on first start and all thr
 | What | URL |
 |---|---|
 | Control room | `http://<host>:8080/` |
-| M3U playlist (all channels) | `http://<host>:8080/playlist.m3u` |
-| XMLTV guide (all channels) | `http://<host>:8080/epg.xml` |
-| Streams (MPEG-TS) | `http://<host>:8080/stream.ts`, `/stream/scuzz.ts`, `/stream/prock.ts` |
+| M3U playlist (all channels) | `http://<host>:8080/playlist.m3u?apikey=<key>` |
+| XMLTV guide (all channels) | `http://<host>:8080/epg.xml?apikey=<key>` |
+| Streams (MPEG-TS) | `http://<host>:8080/stream.ts?apikey=<key>`, `/stream/scuzz.ts?apikey=<key>`, `/stream/prock.ts?apikey=<key>` |
 | Health check | `http://<host>:8080/healthz` |
 
-Quick test without any IPTV software: `vlc http://<host>:8080/stream.ts` or `mpv http://<host>:8080/stream/scuzz.ts`.
+**The API key.** The playlist, guide and every stream need an `apikey` query parameter, and are refused (401) without it. Set it with the `API_KEY` environment variable. If you do not, a random key is generated on the first start, kept in the data volume, and printed once in the logs (`docker compose logs kerrang | grep api_key`). The control room's **Dashboard → IPTV endpoints** always shows the key and the full URLs with it filled in, so copy those. The playlist you download already has the key inside every stream and guide URL, so players only need the playlist URL.
+
+Quick test without any IPTV software: `vlc "http://<host>:8080/stream.ts?apikey=<key>"` or `mpv "http://<host>:8080/stream/scuzz.ts?apikey=<key>"`.
 
 ### Docker run
 
@@ -164,7 +169,13 @@ Set these in the `environment:` section of your Compose file. If you use the Com
 | `KERRANG_PORT` | `8080` | Host port (repo Compose file only; otherwise change the left side of `ports:`) |
 | `TZ` | `Europe/London` | Container time zone (logs). Themed-block times use the time zone set in the UI |
 | `PUBLIC_URL` | *(empty)* | Base URL written into the playlist and guide. Empty means it is taken from the request |
-| `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Password for the control room and API. The playlist, guide and streams are never password protected, because players cannot log in |
+| `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (or `DB_PASSWORD_FILE`), `DB_SSLMODE`, `DB_SCHEMA` | *(empty)* | Store everything in PostgreSQL instead of the SQLite file. Empty means SQLite. See [docs/POSTGRES.md](docs/POSTGRES.md) |
+| `API_KEY` | *(generated)* | Key required as `?apikey=` on the playlist, guide and streams. Empty means one is generated on first start and kept in the data volume |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Create the first administrator on first start. Leave `ADMIN_PASSWORD` empty to use the one-time token in the logs at `/setup` instead. The playlist, guide and streams are never password protected, because players cannot log in |
+| `AUDIENCE_PUBLIC_URL` | *(empty)* | Public https address put into the on-screen QR codes. Must be reachable from viewers' phones |
+| `SECRET_KEY` | *(generated)* | Key for hashing viewer identifiers. Generated once and kept in the database when empty |
+| `TRUST_PROXY` / `COOKIE_SECURE` | `auto` / `auto` | Behind a reverse proxy or Cloudflare Tunnel, see [docs/AUDIENCE.md](docs/AUDIENCE.md#reverse-proxy-and-cloudflare-tunnel) |
+| `SESSION_HOURS`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES`, `PASSWORD_MIN_LENGTH`, `PIXEL_FONT` | `12`, `8`, `15`, `10`, bundled | Session length, login throttling, password rule and the on-screen pixel font |
 | `YTDLP_AUTO_UPDATE` | `true` | Fetch the newest yt-dlp when the container starts. YouTube changes often |
 | `YTDLP_COOKIES` | *(empty)* | Path to a cookies file, only needed if YouTube demands a sign-in from your IP |
 | `YTDLP_OPTS` | *(empty)* | JSON of extra yt-dlp options, such as a proxy |
@@ -180,18 +191,21 @@ docker compose pull
 docker compose up -d
 ```
 
-Your library, schedule and settings live in the `kerrang-data` volume and are kept. Anyone watching is disconnected for a few seconds while the container restarts.
+Your library, schedule and settings live in the `kerrang-data` volume and are kept, and database changes are applied automatically. Anyone watching is disconnected for a few seconds while the container restarts.
+
+**Upgrading from a version without the login:** the control room now needs an account. If you had `ADMIN_PASSWORD` set it is used to create the administrator on the first start (user `ADMIN_USER`, default `admin`). Otherwise read the setup token from `docker compose logs kerrang` and open `/setup`. Then set `AUDIENCE_PUBLIC_URL` so the QR codes point somewhere phones can reach.
 
 ### Backups
 
-Everything is in the data volume: the SQLite database, any logos you uploaded and your local media. See [docs/OPERATIONS.md](docs/OPERATIONS.md#backups-and-restore). The **Export library** button in the control room also gives you a JSON file you can import again.
+Everything is in the data volume (with PostgreSQL configured, the database is on your server instead, see [docs/POSTGRES.md](docs/POSTGRES.md#backups)): the SQLite database, any logos you uploaded and your local media. See [docs/OPERATIONS.md](docs/OPERATIONS.md#backups-and-restore). The **Export library** button in the control room also gives you a JSON file you can import again.
 
 ## First run
 
-1. Open the control room. The **Dashboard** shows what each channel is playing right now.
+1. Open the control room and create your administrator: on the first start the logs print a one-time setup token (`docker compose logs kerrang`), which you enter at `/setup`. If you set `ADMIN_PASSWORD` the account already exists, so just sign in. The **Dashboard** shows what each channel is playing right now.
 2. Add the playlist to your IPTV app (next section) and tune in. The first picture takes a few seconds while the video is looked up.
 3. Use the channel switcher at the top to pick which channel the Dashboard, Schedule and Settings tabs show.
 4. Have a look at the bundled idents under **Library** (filter: *All interstitials*) and disable any you do not like.
+5. To let viewers vote, text the studio and request songs, set your public address under **Audience → Broadcast Graphics** and check **Audience → Overview** shows no warnings. Messages and requests wait for your approval by default.
 
 ## Using it in your IPTV software
 
@@ -201,12 +215,12 @@ Replace `<host>` with the address your IPTV software can reach this container on
 
 1. **M3U account.** *M3U & EPG Manager → M3U Accounts → Add*. Name it `Kerrang TV 00s`, account type *Standard*, and set the URL to:
    ```
-   http://<host>:8080/playlist.m3u
+   http://<host>:8080/playlist.m3u?apikey=<key>
    ```
    Save, then **Refresh**. Three streams appear in the group *Music*.
 2. **EPG source.** *M3U & EPG Manager → EPGs → Add*. Source type *XMLTV*, refresh interval `12` hours, and set the URL to:
    ```
-   http://<host>:8080/epg.xml
+   http://<host>:8080/epg.xml?apikey=<key>
    ```
    Save, then **Refresh**.
 3. **Channels.** *Channels → Streams*: tick the three streams, then **Create channels from streams**. The guide is matched automatically through the `tvg-id` values (`kerrang00s.tv`, `scuzz00s.tv`, `prock00s.tv`).
@@ -214,8 +228,8 @@ Replace `<host>` with the address your IPTV software can reach this container on
 
 ### Other players
 
-- **TiviMate, VLC, mpv, IPTV Smarters.** Add `http://<host>:8080/playlist.m3u` as a playlist. The guide URL is embedded in the playlist header.
-- **Jellyfin, Plex (through Threadfin or xTeVe), TVHeadend.** M3U tuner is `playlist.m3u`, XMLTV is `epg.xml`.
+- **TiviMate, VLC, mpv, IPTV Smarters.** Add `http://<host>:8080/playlist.m3u?apikey=<key>` as a playlist. The guide URL is embedded in the playlist header.
+- **Jellyfin, Plex (through Threadfin or xTeVe), TVHeadend.** M3U tuner is `playlist.m3u?apikey=<key>`, XMLTV is `epg.xml?apikey=<key>`.
 - **Just one channel.** Add `?channel=kerrang`, `?channel=scuzz` or `?channel=prock` to the playlist and guide URLs.
 
 ## Growing the library
@@ -281,26 +295,32 @@ The reasoning, the alternatives that were tried and the known limits are in [doc
 | Endpoint | Purpose |
 |---|---|
 | `GET /` | Control room |
-| `GET /playlist.m3u` | M3U playlist, all channels (`?channel=` for one) |
-| `GET /epg.xml` | XMLTV guide, all channels (`?channel=` for one) |
-| `GET /stream.ts` | Kerrang! stream |
-| `GET /stream/{channel}.ts` | Stream for `scuzz` or `prock` |
+| `GET /playlist.m3u?apikey=` | M3U playlist, all channels (`&channel=` for one). Needs the API key |
+| `GET /epg.xml?apikey=` | XMLTV guide, all channels (`&channel=` for one). Needs the API key |
+| `GET /stream.ts?apikey=` | Kerrang! stream. Needs the API key |
+| `GET /stream/{channel}.ts?apikey=` | Stream for `scuzz` or `prock`. Needs the API key |
 | `GET /logo.png`, `GET /logo/{channel}.png` | Channel logos |
 | `GET /healthz` | Health check, used by the container |
+| `GET /login`, `GET /setup` | Control room sign-in and first-administrator pages |
+| `GET /i/{channel}`, `GET /v/{token}` | Public phone pages: text the studio and requests, and a poll's voting page |
+| `/api/v1/public/…` | Public audience API (rate limited). The signed-in admin API is under `/api/v1/admin/audience`. Full list in [docs/AUDIENCE.md](docs/AUDIENCE.md#api) |
 | `GET /api/status`, `/api/schedule`, `/api/items`, `/api/settings` | JSON API used by the control room. Add `?channel=` to address a channel |
 
 ## Privacy
 
-Nothing is sent anywhere except requests to YouTube: looking up videos, checking they still exist, and reading the video stream while somebody is watching. There is no telemetry and no account.
+Nothing is sent anywhere except requests to YouTube: looking up videos, checking they still exist, and reading the video stream while somebody is watching. There is no telemetry. QR codes are generated inside the container. Audience features store viewer identifiers only as keyed hashes, wipe them after 24 hours by default, and delete old messages, votes and requests after 14 days; details in [docs/AUDIENCE.md](docs/AUDIENCE.md#privacy).
 
 ## Troubleshooting
 
 | Problem | What to check |
 |---|---|
+| 401 on the playlist, guide or a stream | The URL is missing `?apikey=`, or it is the wrong key. Copy the URLs from *Dashboard → IPTV endpoints*. After enabling the key, update the playlist and guide URLs in Dispatcharr and other players |
 | A holding card with the logo instead of videos | The Dashboard's *Stream health* panel shows the last error. Usually the container has no internet or DNS, or YouTube is refusing your IP |
 | Pauses or buffering | CPU. Lower the resolution or pick a faster x264 preset under *Settings → Stream*, and keep your IPTV app from encoding the stream again |
-| A video is the wrong one, or a still image | Edit or delete it under *Library* |
+| A video is the wrong one, or a still image | Edit or delete it under *Library*. *Library → Find still images* scans for the still ones and lists them for deletion |
 | The guide does not line up with a channel | Check the channel's ID in *Settings* matches the `tvg-id` your IPTV app has stored |
+| Forgot the control room password | `docker exec -it kerrang-tv-00s python -m app.admin reset-password USERNAME` |
+| No QR code on screen, or it opens the wrong address | The QR only shows with the artist/title caption (or always, if you set *QR shown* to `always`). *Audience → Overview* explains other causes. Set `AUDIENCE_PUBLIC_URL`. Graphics need `overlay` mode |
 | Lots of videos marked unavailable at once | YouTube is rate limiting. Checks pause on their own; set `YTDLP_COOKIES` if YouTube keeps asking for a sign-in |
 
 More in [docs/OPERATIONS.md](docs/OPERATIONS.md#troubleshooting).
@@ -318,7 +338,9 @@ Playing YouTube videos locally also needs ffmpeg 7.1 or newer and a JavaScript r
 ### Tests
 
 ```sh
-pytest             # 142 tests, about 2 minutes. Needs ffmpeg, does not need YouTube
+ruff check .       # lint
+mypy               # type check (see docs/ARCHITECTURE.md for known gaps)
+pytest             # 279 tests, about 5 minutes (274 on PostgreSQL: TEST_DATABASE_URL=postgresql://... pytest). Needs ffmpeg, does not need YouTube
 pytest -m slow     # 3-minute soak: 240 items, injected failures and outages
 ```
 
@@ -327,6 +349,8 @@ The suite covers scheduling rules over a 240-item library, the three channels an
 ### More documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, the alternatives considered and why, and the limits
+- [docs/AUDIENCE.md](docs/AUDIENCE.md): the login, voting, text-in, requests, QR codes, moderation, privacy and the audience API
+- [docs/POSTGRES.md](docs/POSTGRES.md): using PostgreSQL instead of SQLite, moving an existing install across, and its limits
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): tuning, troubleshooting, backups and restore, Kubernetes
 
 ## AI usage disclosure

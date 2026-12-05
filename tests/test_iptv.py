@@ -1,6 +1,6 @@
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -77,7 +77,7 @@ def test_xmltv_validates_and_matches_m3u():
 def test_xmltv_programmes_are_contiguous_and_cover_48h():
     progs = xml_root(iptv.xmltv(CH, BASE, NOW)).findall("programme")
     spans = [(ts(p.get("start")), ts(p.get("stop"))) for p in progs]
-    now = datetime.fromtimestamp(NOW, timezone.utc)
+    now = datetime.fromtimestamp(NOW, UTC)
     assert spans[0][0] <= now - timedelta(minutes=59)          # something is "on now" (and the block before)
     assert spans[-1][1] >= now + timedelta(hours=48)
     assert all(a[1] == b[0] for a, b in zip(spans, spans[1:]))
@@ -96,7 +96,7 @@ def test_xmltv_advances_with_time_and_stays_aligned():
 
 def test_xmltv_utc_is_immune_to_dst_and_server_timezone(monkeypatch):
     # Across the UK clocks-forward night (30 March 2025) every block is still exactly one hour.
-    night = datetime(2025, 3, 29, 22, 30, tzinfo=timezone.utc).timestamp()
+    night = datetime(2025, 3, 29, 22, 30, tzinfo=UTC).timestamp()
     expected = iptv.xmltv(CH, BASE, night)
     for tz in ("Europe/London", "America/Los_Angeles", "Asia/Kolkata"):
         monkeypatch.setenv("TZ", tz)
@@ -114,5 +114,5 @@ def test_xmltv_configurable_blocks(block, hours):
     root = xml_root(iptv.xmltv(ch, BASE, NOW))
     progs = root.findall("programme")
     assert progs[0].find("title").text == "Rock & <Roll>" and root.find("channel/display-name").text == 'A&B "TV"'
-    assert ts(progs[-1].get("stop")) >= datetime.fromtimestamp(NOW, timezone.utc) + timedelta(hours=hours)
+    assert ts(progs[-1].get("stop")) >= datetime.fromtimestamp(NOW, UTC) + timedelta(hours=hours)
     assert all(ts(p.get("stop")) - ts(p.get("start")) == timedelta(minutes=block) for p in progs)

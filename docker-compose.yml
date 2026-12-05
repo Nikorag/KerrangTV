@@ -12,9 +12,35 @@ services:
       # URL that Dispatcharr / players use to reach this container. Leave empty to
       # derive it from each request's Host header (fine for most setups).
       PUBLIC_URL: ${PUBLIC_URL:-}
-      # Optional password for the management UI and API (IPTV endpoints stay open).
+      # Optional PostgreSQL instead of the SQLite file (see docs/POSTGRES.md). Leave empty for SQLite.
+      DATABASE_URL: ${DATABASE_URL:-}
+      DB_HOST: ${DB_HOST:-}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-kerrang}
+      DB_USER: ${DB_USER:-kerrang}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_SSLMODE: ${DB_SSLMODE:-}
+      DB_SCHEMA: ${DB_SCHEMA:-}
+      # Key players must send as ?apikey= on the playlist, guide and streams. Empty =
+      # generated on first start (printed in the logs and shown in the control room).
+      API_KEY: ${API_KEY:-}
+      # Public address used in the on-screen QR codes. Must be reachable from viewers'
+      # phones (https://tv.example.com). Falls back to PUBLIC_URL, then the address
+      # the control panel was opened on.
+      AUDIENCE_PUBLIC_URL: ${AUDIENCE_PUBLIC_URL:-}
+      # Control panel login. On first start (while no account exists) this creates
+      # the administrator "admin" with password "admin". Change it afterwards from
+      # the control room (Password button). Set ADMIN_PASSWORD to something else, or
+      # empty to use the one-time setup token in the logs instead.
       ADMIN_USER: ${ADMIN_USER:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD-admin}
+      # Signs viewer identifiers; generated once and kept in the database when empty.
+      SECRET_KEY: ${SECRET_KEY:-}
+      # Behind a reverse proxy / Cloudflare Tunnel: true trusts X-Forwarded-For.
+      # "auto" (default) trusts it only from private-network peers.
+      TRUST_PROXY: ${TRUST_PROXY:-auto}
+      # Session cookie Secure flag: auto (follows https), true or false.
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       YTDLP_AUTO_UPDATE: ${YTDLP_AUTO_UPDATE:-true}
       # YTDLP_COOKIES: /data/cookies.txt     # only if YouTube asks this IP to sign in

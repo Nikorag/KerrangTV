@@ -19,7 +19,8 @@ import re
 import shutil
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from urllib.parse import parse_qs, urlparse
 
 log = logging.getLogger("youtube")
@@ -238,7 +239,7 @@ class YouTube:
             loop = asyncio.get_running_loop()
             try:
                 info = await asyncio.wait_for(loop.run_in_executor(None, self._extract_impl, url, opts), timeout=75)
-            except asyncio.TimeoutError as e:
+            except TimeoutError as e:
                 raise YouTubeError("network", "timed out talking to YouTube") from e
             except YouTubeError:
                 raise

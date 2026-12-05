@@ -27,15 +27,16 @@ import random
 import re
 import time
 from datetime import datetime
-from typing import Any, Callable
+from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
-from .db import DB
+from .db import Database, ensure_timeline_columns
 from .settings import INTERSTITIAL_CATEGORIES, PRIMARY, Settings
 
 log = logging.getLogger("scheduler")
 
 ELIGIBLE = "enabled=1 AND status IN ('ok','unchecked') AND duration>0"
+AUDIENCE_ORIGINS = ("vote", "request")          # rows the audience put on the timeline (the vote ident is separate)
 
 
 def _artist_key(a: str) -> str:
@@ -54,7 +55,7 @@ class _TimelineDB:
     """Each channel has its own timeline table. The scheduler's SQL is written
     against `timeline`; for the other channels the name is swapped here."""
 
-    def __init__(self, db: DB, table: str) -> None:
+    def __init__(self, db: Database, table: str) -> None:
         self._db, self._table = db, table
 
     def _sql(self, sql: str) -> str:
@@ -73,22 +74,28 @@ class _TimelineDB:
         return getattr(self._db, name)
 
 
+def create_timeline_table(db: Database, table: str) -> None:
+    """The timeline of a channel other than the primary one (the primary's is part of the base schema)."""
+    db.x(f"CREATE TABLE IF NOT EXISTS {table} (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, "
+         "start REAL NOT NULL, duration REAL NOT NULL, state TEXT NOT NULL DEFAULT 'scheduled', "
+         "note TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', ref INTEGER)")
+    db.x(f"CREATE INDEX IF NOT EXISTS {table}_start ON {table}(start)")
+    ensure_timeline_columns(db)
+
+
 def timeline_table(channel: str) -> str:
     return "timeline" if channel == PRIMARY else f"timeline_{channel}"
 
 
 class Scheduler:
-    def __init__(self, db: DB, settings: Settings, rng: random.Random | None = None,
+    def __init__(self, db: Database, settings: Settings, rng: random.Random | None = None,
                  clock: Callable[[], float] = time.time, channel: str = PRIMARY) -> None:
         if not re.fullmatch(r"[a-z0-9_]{1,24}", channel):
             raise ValueError(f"bad channel slug {channel!r}")
         self.channel = channel
         self.table = timeline_table(channel)
         if self.table != "timeline":
-            db.x(f"CREATE TABLE IF NOT EXISTS {self.table} (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, "
-                 "start REAL NOT NULL, duration REAL NOT NULL, state TEXT NOT NULL DEFAULT 'scheduled', "
-                 "note TEXT NOT NULL DEFAULT '')")
-            db.x(f"CREATE INDEX IF NOT EXISTS {self.table}_start ON {self.table}(start)")
+            create_timeline_table(db, self.table)
             db = _TimelineDB(db, self.table)   # type: ignore[assignment]
         self.db, self.settings = db, settings
         self.rng = rng or random.Random()
@@ -249,7 +256,7 @@ class Scheduler:
     # -- timeline -----------------------------------------------------------
     def _recent(self, before: float, limit: int = 400) -> list[dict]:
         rows = self.db.q(
-            "SELECT t.item_id, t.start, COALESCE(i.artist,'') artist, COALESCE(i.category,'music_video') category "
+            "SELECT t.item_id, t.start, t.origin, COALESCE(i.artist,'') artist, COALESCE(i.category,'music_video') category "
             "FROM timeline t LEFT JOIN items i ON i.id=t.item_id "
             "WHERE t.start < ? AND t.state IN ('scheduled','aired') ORDER BY t.start DESC LIMIT ?", (before, limit))
         return [dict(r) for r in reversed(rows)]
@@ -289,7 +296,8 @@ class Scheduler:
                 if not it:
                     break
                 self.db.x("INSERT INTO timeline(item_id, start, duration) VALUES(?,?,?)", (it["id"], cursor, it["duration"]))
-                recent.append({"item_id": it["id"], "artist": it["artist"], "category": it["category"], "start": cursor})
+                recent.append({"item_id": it["id"], "artist": it["artist"], "category": it["category"], "start": cursor,
+                               "origin": ""})
                 cursor += it["duration"]
 
     def current(self, now: float | None = None) -> tuple[dict | None, float]:
@@ -375,7 +383,13 @@ class Scheduler:
         library changes)."""
         now = self.clock()
         with self.db.tx():
-            self.db.x("DELETE FROM timeline WHERE state='scheduled' AND start>?", (now,))
+            # Audience rows (a vote winner, an approved request, a voting ident) were promised on air:
+            # they survive a re-plan and are packed up against what is playing now.
+            self.db.x("DELETE FROM timeline WHERE state='scheduled' AND start>? AND origin=''", (now,))
+            cur = self.db.one("SELECT start, duration FROM timeline WHERE state IN ('scheduled','aired') AND start<=? "
+                              "ORDER BY start DESC LIMIT 1", (now,))
+            if cur:
+                self._reflow(cur["start"], cur["start"] + cur["duration"])
         self._pool_version = -1
         self.ensure(now)
 
@@ -393,6 +407,125 @@ class Scheduler:
                 self._reflow(cur["start"], cur["start"] + cur["duration"])
         self.ensure(now)
 
+    # -- audience placement -------------------------------------------------
+    def eligible_videos(self) -> list[dict]:
+        """Music videos that may air on this channel right now: what the rotation itself could pick
+        (channel tag, enabled, available, weight above zero here). Audience features offer only these."""
+        cfg = self.settings["schedule"]
+        videos, _ = self._pools()
+        return [v for v in videos if self._weight(v, cfg) > 0]
+
+    def _slot_rows(self, now: float) -> tuple[dict | None, list[dict]]:
+        """The entry on air and the scheduled rows after it, with what they are."""
+        cur = self.db.one("SELECT * FROM timeline WHERE state IN ('scheduled','aired') AND start<=? AND start+duration>? "
+                          "ORDER BY start DESC LIMIT 1", (now, now))
+        floor = cur["start"] if cur else now
+        rows = self.db.q(
+            "SELECT t.id, t.item_id, t.start, t.duration, t.origin, t.ref, COALESCE(i.artist,'') artist, "
+            "COALESCE(i.category,'') category FROM timeline t LEFT JOIN items i ON i.id=t.item_id "
+            "WHERE t.state='scheduled' AND t.start>? ORDER BY t.start", (floor,))
+        return (dict(cur) if cur else None), [dict(r) for r in rows]
+
+    def _slot_ok(self, item: dict, cur: dict | None, rows: list[dict], idx: int, rules: dict, now: float) -> bool:
+        """May `item` be placed right after rows[idx] without bending the normal scheduling rules?"""
+        key = _artist_key(item["artist"])
+        gap = int(rules.get("artist_gap") or 0)
+        every = max(1, int(rules.get("every") or 1))
+        window = float(rules.get("repeat_minutes") or 0) * 60
+        past = [r for r in self._recent(now + 0.001) if r["category"] == "music_video"]
+        before = past + [r for r in rows[:idx + 1] if r["category"] == "music_video"]
+        after = [r for r in rows[idx + 1:] if r["category"] == "music_video"]
+        if gap and key:
+            if key in {_artist_key(r["artist"]) for r in before[-gap:]}:
+                return False
+            if key in {_artist_key(r["artist"]) for r in after[:gap]}:
+                return False
+        if any(r["item_id"] == item["id"] for r in rows[:idx + 1]):
+            return False                                     # already queued ahead of this slot
+        if window and any(r["item_id"] == item["id"] and now - r["start"] < window for r in past):
+            return False
+        if every > 1:                                        # spaced out from other audience picks
+            if any(r.get("origin") in AUDIENCE_ORIGINS for r in before[-(every - 1):]):
+                return False
+            if any(r["origin"] in AUDIENCE_ORIGINS for r in after[:every - 1]):
+                return False
+        return True
+
+    def insert_priority(self, item_id: int, origin: str, ref: int | None = None, position: int = 1,
+                        rules: dict | None = None, duration: float | None = None, now: float | None = None) -> dict | None:
+        """Put `item_id` on the timeline directly after the `position`-th upcoming music video, i.e.
+        position 1 = "right after the next scheduled song finishes". The entry on air and everything
+        already ahead of that point are untouched; the rows behind it move back by its length, all in
+        one transaction. With `rules` (requests) the first position at or beyond `position` that
+        respects artist gap / repeat window / spacing is used, and None is returned if there is none.
+        Later normal airings of the same item are removed so it does not repeat straight away."""
+        now = self.clock() if now is None else now
+        item = self.db.item(item_id)
+        if not item:
+            return None
+        self.ensure(now)
+        length = float(duration or item["duration"] or 0)
+        if length <= 0:
+            return None
+        with self.db.tx():
+            cur, rows = self._slot_rows(now)
+            vids = [i for i, r in enumerate(rows) if r["category"] == "music_video"]
+            chosen: int | None = None
+            if rules is None:
+                chosen = vids[position - 1] if len(vids) >= position else (len(rows) - 1 if rows else -1)
+            else:
+                for p in range(position, len(vids) + 1):
+                    if self._slot_ok(item, cur, rows, vids[p - 1], rules, now):
+                        chosen = vids[p - 1]
+                        break
+            if chosen is None:
+                return None
+            if chosen >= 0:
+                at = rows[chosen]["start"] + rows[chosen]["duration"]
+                behind = [r["id"] for r in rows[chosen + 1:]]
+            else:
+                at = (cur["start"] + cur["duration"]) if cur else now
+                behind = [r["id"] for r in rows]
+            for rid in behind:
+                self.db.x("UPDATE timeline SET start=start+? WHERE id=?", (length, rid))
+            cur_ins = self.db.x("INSERT INTO timeline(item_id, start, duration, origin, ref) VALUES(?,?,?,?,?)",
+                                (item_id, at, length, origin, ref))
+            row_id = int(cur_ins.lastrowid or 0)
+            if item["category"] == "music_video":
+                self.db.x("DELETE FROM timeline WHERE item_id=? AND state='scheduled' AND origin='' AND start>?",
+                          (item_id, at))
+            self._reflow(at, at + length)
+        self.ensure(now)
+        return {"id": row_id, "item_id": item_id, "start": at, "duration": length, "origin": origin, "ref": ref}
+
+    def remove_row(self, row_id: int, now: float | None = None) -> bool:
+        """Take a not-yet-started row off the timeline and close the gap."""
+        now = self.clock() if now is None else now
+        with self.db.tx():
+            r = self.db.one("SELECT id, start FROM timeline WHERE id=? AND state='scheduled' AND start>?", (row_id, now))
+            if not r:
+                return False
+            self.db.x("DELETE FROM timeline WHERE id=?", (row_id,))
+            prev = self.db.one("SELECT start, duration FROM timeline WHERE state IN ('scheduled','aired') AND start<? "
+                               "ORDER BY start DESC LIMIT 1", (r["start"],))
+            if prev:
+                self._reflow(prev["start"], prev["start"] + prev["duration"])
+        self.ensure(now)
+        return True
+
+    def rows(self, ids: list[int]) -> dict[int, dict]:
+        """State of specific timeline rows (audience bookkeeping); missing ids mean the row is gone."""
+        if not ids:
+            return {}
+        marks = ",".join("?" * len(ids))
+        return {r["id"]: dict(r) for r in self.db.q(
+            f"SELECT id, state, start, duration, origin, ref FROM timeline WHERE id IN ({marks})", ids)}
+
+    def last_aired(self, item_id: int) -> float | None:
+        r = self.db.one("SELECT MAX(start) s FROM timeline WHERE item_id=? AND state IN ('scheduled','aired') AND start<=?",
+                        (item_id, self.clock()))
+        return r["s"] if r and r["s"] else None
+
     # -- views --------------------------------------------------------------
     def _view(self, rows) -> list[dict]:
         out = []
@@ -402,7 +535,7 @@ class Scheduler:
             out.append(d)
         return out
 
-    _VIEW_SQL = ("SELECT t.id, t.item_id, t.start, t.duration, t.state, t.note, i.title, i.artist, i.category, "
+    _VIEW_SQL = ("SELECT t.id, t.item_id, t.start, t.duration, t.state, t.note, t.origin, t.ref, i.title, i.artist, i.category, "
                  "i.genre, i.year, i.thumbnail, i.video_id, i.source FROM timeline t LEFT JOIN items i ON i.id=t.item_id ")
 
     def upcoming(self, limit: int = 15, now: float | None = None) -> list[dict]:

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from urllib.parse import quote
+from datetime import datetime, UTC
 from xml.sax.saxutils import escape, quoteattr
 
 
@@ -26,21 +27,27 @@ def logo_url(ch: dict, base_url: str) -> str:
     return ch.get("logo_url") or base_url + ("/logo.png" if slug == "kerrang" else f"/logo/{slug}.png")
 
 
-def m3u(channels, base_url: str) -> str:
-    lines = [f'#EXTM3U url-tvg="{base_url}/epg.xml" x-tvg-url="{base_url}/epg.xml"']
+def keyed(url: str, apikey: str) -> str:
+    """`url` with ?apikey= appended (when there is a key)."""
+    return f"{url}{'&' if '?' in url else '?'}apikey={quote(apikey, safe='')}" if apikey else url
+
+
+def m3u(channels, base_url: str, apikey: str = "") -> str:
+    epg = keyed(f"{base_url}/epg.xml", apikey)
+    lines = [f'#EXTM3U url-tvg="{_attr(epg)}" x-tvg-url="{_attr(epg)}"']
     for channel in _list(channels):
         name = _attr(channel["name"])
         lines += [
             f'#EXTINF:-1 tvg-id="{_attr(channel["id"])}" tvg-name="{name}" tvg-chno="{int(channel.get("number") or 0)}" '
             f'tvg-logo="{_attr(logo_url(channel, base_url))}" group-title="{_attr(channel.get("group") or "Music")}",'
             f'{name.replace(",", " ")}',
-            base_url + stream_path(channel),
+            keyed(base_url + stream_path(channel), apikey),
         ]
     return "\n".join(lines) + "\n"
 
 
 def xmltv_time(ts: float) -> str:
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y%m%d%H%M%S +0000")
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y%m%d%H%M%S +0000")
 
 
 def xmltv(channels, base_url: str, now: float | None = None) -> str:

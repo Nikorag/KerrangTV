@@ -113,6 +113,9 @@ async def security_headers(request: web.Request, handler):
         h.setdefault("Content-Security-Policy", _PUBLIC_CSP if public else _ADMIN_CSP)
     if request.path.startswith("/api/") or is_page:
         h.setdefault("Cache-Control", "no-store")
+    elif request.path.startswith(("/p/", "/static/")):
+        # our own scripts and styles: always revalidate (they have ETags), so an upgrade is never half-applied
+        h.setdefault("Cache-Control", "no-cache, max-age=0, must-revalidate")
     if isinstance(resp, web.HTTPException):
         raise resp
     return resp

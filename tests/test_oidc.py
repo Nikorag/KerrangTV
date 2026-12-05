@@ -349,3 +349,10 @@ def test_oidc_settings_come_from_the_environment(monkeypatch, tmp_path):
     assert c.oidc_issuer == "https://id.example.com/realms/main" and c.oidc_client_secret == "from-file"
     assert (c.oidc_only, c.oidc_name, c.oidc_require_verified_email, c.oidc_groups_claim) == (True, "Acme", False, "roles")
     assert c.oidc_scopes == "openid profile email" and c.oidc_client_auth == "basic"
+
+
+async def test_login_assets_are_revalidated_so_upgrades_apply(client):
+    for path in ("/p/login.js", "/p/login.css"):
+        r = await client.get(path)
+        assert r.status == 200 and r.headers["Cache-Control"].startswith("no-cache"), path
+    assert "max-age=0" in (await client.get("/p/login.js")).headers["Cache-Control"]

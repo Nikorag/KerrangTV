@@ -1,0 +1,534 @@
+# Artist|Title|Year|Genre   (second batch: more punk for P-Rock, more heavy for Scuzz)
+NOFX|Bob|1992|punk
+NOFX|Leave It Alone|1994|punk
+NOFX|Stickin' in My Eye|1992|punk
+NOFX|Franco Un-American|2003|punk
+NOFX|Seeing Double at the Triple Rock|2006|punk
+NOFX|Cokie the Clown|2009|punk
+NOFX|Don't Call Me White|1994|punk
+The Bouncing Souls|True Believers|2001|punk
+The Bouncing Souls|Gone|2001|punk
+The Bouncing Souls|Sing Along Forever|2003|punk
+The Bouncing Souls|Anchors Aweigh|2003|punk
+The Bouncing Souls|Private Radio|2003|punk
+The Bouncing Souls|Lean on Sheena|2006|punk
+The Bouncing Souls|Kids and Heroes|2003|punk
+The Bouncing Souls|Hopeless Romantic|1999|punk
+Hot Water Music|Remedy|2002|punk
+Hot Water Music|Trusty Chords|2002|punk
+Hot Water Music|Wayfarer|2002|punk
+Hot Water Music|The End of the Line|2004|punk
+Hot Water Music|Paper Thin|2001|punk
+Rancid|Fall Back Down|2003|punk
+Rancid|Time Bomb|1995|punk
+Rancid|Ruby Soho|1995|punk
+Rancid|Salvation|1994|punk
+Rancid|Red Hot Moon|2003|punk
+Rancid|Last One to Die|2009|punk
+Rancid|Bloodclot|1998|punk
+Bad Religion|Sorrow|2002|punk
+Bad Religion|Los Angeles Is Burning|2004|punk
+Bad Religion|New Dark Ages|2007|punk
+Bad Religion|Infected|1994|punk
+Bad Religion|21st Century (Digital Boy)|1994|punk
+Bad Religion|American Jesus|1993|punk
+Bad Religion|Honest Goodbye|2007|punk
+Bad Religion|Broken|2002|punk
+Pennywise|Fuck Authority|2001|punk
+Pennywise|Alien|1999|punk
+Pennywise|Same Old Story|1995|punk
+Pennywise|Knocked Down|2005|punk
+Pennywise|The Western World|2008|punk
+Pennywise|Bro Hymn|1997|punk
+Lagwagon|Razor Burn|1995|punk
+Lagwagon|Falling Apart|2003|punk
+Lagwagon|May 16|1998|punk
+Millencolin|No Cigar|2000|punk
+Millencolin|Penguins & Polarbears|2000|punk
+Millencolin|Fox|2000|punk
+Millencolin|Kemp|2002|punk
+Millencolin|Man or Mouse|2002|punk
+Millencolin|Ray|2005|punk
+Millencolin|Detox|2008|punk
+Anti-Flag|Turncoat|2003|punk
+Anti-Flag|Death of a Nation|2004|punk
+Anti-Flag|The Press Corpse|2006|punk
+Anti-Flag|This Is the End (For You My Friend)|2006|punk
+Anti-Flag|1 Trillion Dollar$|2006|punk
+Anti-Flag|The Bright Lights of America|2008|punk
+Alkaline Trio|Stupid Kid|2001|punk
+Alkaline Trio|Private Eye|2001|punk
+Alkaline Trio|We've Had Enough|2003|punk
+Alkaline Trio|Time to Waste|2005|punk
+Alkaline Trio|Mercy Me|2005|punk
+Alkaline Trio|Help Me|2008|punk
+Rise Against|Give It All|2004|punk
+Rise Against|Swing Life Away|2005|punk
+Rise Against|Ready to Fall|2006|punk
+Rise Against|Prayer of the Refugee|2006|punk
+Rise Against|The Good Left Undone|2007|punk
+Rise Against|Re-Education (Through Labor)|2008|punk
+Rise Against|Savior|2009|punk
+Rise Against|Audience of One|2009|punk
+Rise Against|Heaven Knows|2003|punk
+Against Me!|Thrash Unreal|2007|punk
+Against Me!|White People for Peace|2007|punk
+Against Me!|Stop!|2007|punk
+Against Me!|Don't Lose Touch|2005|punk
+Against Me!|From Her Lips to God's Ears (The Energizer)|2006|punk
+Against Me!|I Was a Teenage Anarchist|2010|punk
+Dropkick Murphys|The State of Massachusetts|2007|punk
+Dropkick Murphys|I'm Shipping Up to Boston|2005|punk
+Dropkick Murphys|Walk Away|2003|punk
+Dropkick Murphys|Sunshine Highway|2005|punk
+Dropkick Murphys|Barroom Hero|1998|punk
+Dropkick Murphys|The Warrior's Code|2005|punk
+Flogging Molly|Drunken Lullabies|2002|punk
+Flogging Molly|What's Left of the Flag|2002|punk
+Flogging Molly|Seven Deadly Sins|2004|punk
+Flogging Molly|Float|2008|punk
+Flogging Molly|Requiem for a Dying Song|2008|punk
+The Distillers|City of Angels|2002|punk
+The Distillers|The Young Crazed Peeling|2002|punk
+The Distillers|Drain the Blood|2003|punk
+The Distillers|The Hunger|2004|punk
+The Distillers|Beat Your Heart Out|2004|punk
+Strike Anywhere|Infrared|2003|punk
+Strike Anywhere|To the World|2003|punk
+Strike Anywhere|Instinct|2006|punk
+Strung Out|Analog|2004|punk
+Strung Out|Matchbook|1998|punk
+Strung Out|Calling|2007|punk
+No Use for a Name|Soulmate|1995|punk
+No Use for a Name|Dumb Reminders|2002|punk
+No Use for a Name|For Fiona|2005|punk
+Face to Face|Disconnected|1995|punk
+Face to Face|I Won't Lie Down|1996|punk
+Face to Face|The New Way|2002|punk
+The Lawrence Arms|The Devil's Takin' Names|2006|punk
+The Lawrence Arms|Are You There Margaret? It's Me, God|2006|punk
+Descendents|I'm the One|1996|punk
+Descendents|When I Get Old|1997|punk
+Descendents|'Merican|2004|punk
+AFI|The Days of the Phoenix|2000|punk
+AFI|Totalimmortal|1999|punk
+AFI|He Who Laughs Last|1996|punk
+Sick of It All|Step Down|1994|punk
+Sick of It All|Take the Night Off|2006|punk
+Sick of It All|Death or Jail|2010|punk
+H2O|What Happened?|2008|punk
+H2O|Role Model|2001|punk
+Gallows|In the Belly of a Shark|2007|punk
+Gallows|Abandon Ship|2007|punk
+Gallows|Staring at the Rude Bois|2007|punk
+Gallows|London Is the Reason|2009|punk
+Gallows|Orchestra of Wolves|2006|punk
+The Bronx|Heart Attack American|2003|punk
+The Bronx|History's Stranglers|2006|punk
+The Bronx|False Alarm|2004|punk
+The Bronx|White Guilt|2006|punk
+The Suicide Machines|Sometimes I Don't Mind|2000|punk
+Transplants|Diamonds and Guns|2002|punk
+Transplants|D.J. D.J.|2003|punk
+Transplants|Gangsters and Thugs|2005|punk
+Tiger Army|Rose of the Devil's Garden|2004|punk
+Tiger Army|Forever Fades Away|2007|punk
+The Explosion|Here I Am|2004|punk
+The Explosion|No Revolution|2005|punk
+The Loved Ones|Jane|2006|punk
+The Gaslight Anthem|The '59 Sound|2008|punk
+The Gaslight Anthem|Great Expectations|2008|punk
+The Gaslight Anthem|Old White Lincoln|2008|punk
+Social Distortion|Reach for the Sky|2004|punk
+Social Distortion|Far Behind|2007|punk
+Social Distortion|Story of My Life|1990|punk
+Street Dogs|Back to the World|2005|punk
+Street Dogs|Savin Hill|2003|punk
+The (International) Noise Conspiracy|Smash It Up|2000|punk
+The (International) Noise Conspiracy|Capitalism Stole My Virginity|2001|punk
+Refused|New Noise|1998|punk
+Ignite|Bleeding|2006|punk
+The Living End|Prisoner of Society|1998|punk
+The Living End|Roll On|2001|punk
+Bodyjar|Not the Same|2000|punk
+Good Riddance|Shadows of Defeat|2001|punk
+The Vandals|My Girlfriend's Dead|1998|punk
+The Unseen|Scream Out|2005|punk
+Leftover Crack|Gay Rude Boys Unite|2001|punk
+Operation Ivy|Knowledge|1989|punk
+Bad Brains|I Against I|1986|punk
+Black Flag|TV Party|1982|punk
+Dead Kennedys|Holiday in Cambodia|1980|punk
+Misfits|Scream!|1999|punk
+Misfits|Dig Up Her Bones|1997|punk
+Ramones|I Wanna Be Sedated|1978|punk
+Ramones|Pet Sematary|1989|punk
+The Clash|London Calling|1979|punk
+Sex Pistols|God Save the Queen|1977|punk
+Less Than Jake|All My Best Friends Are Metalheads|2000|ska-punk
+Less Than Jake|Gainesville Rock City|2001|ska-punk
+Less Than Jake|She's Gonna Break Soon|2003|ska-punk
+Less Than Jake|The Science of Selling Yourself Short|2003|ska-punk
+Less Than Jake|Overrated (Everything Is)|2006|ska-punk
+Goldfinger|99 Red Balloons|2000|ska-punk
+Goldfinger|Counting the Days|2000|ska-punk
+Goldfinger|Open Your Eyes|2002|ska-punk
+Goldfinger|Spokesman|2003|ska-punk
+Goldfinger|Superman|1997|ska-punk
+Reel Big Fish|Sell Out|1997|ska-punk
+Reel Big Fish|Where Have You Been?|2002|ska-punk
+Reel Big Fish|Take On Me|1998|ska-punk
+[spunge]|Jump on Demand|2002|ska-punk
+[spunge]|Roots|2002|ska-punk
+Capdown|Cousin Cleotis|2000|ska-punk
+Capdown|Surviving the Death of a Genre|2007|ska-punk
+King Prawn|Bring Down the House|2003|ska-punk
+Mad Caddies|Leavin|2003|ska-punk
+The Mighty Mighty Bosstones|The Impression That I Get|1997|ska-punk
+Streetlight Manifesto|We Will Fall Together|2007|ska-punk
+Sublime|Santeria|1996|ska-punk
+Sublime|What I Got|1996|ska-punk
+Zebrahead|Playmate of the Year|2000|pop-punk
+Zebrahead|Rescue Me|2003|pop-punk
+Zebrahead|Anthem|2006|pop-punk
+MxPx|Responsibility|2000|pop-punk
+MxPx|Heard That Sound|2005|pop-punk
+MxPx|Everything Sucks (When You're Gone)|2003|pop-punk
+The Ataris|In This Diary|2003|pop-punk
+The Ataris|The Boys of Summer|2003|pop-punk
+The Ataris|The Saddest Song|2003|pop-punk
+The Ataris|San Dimas High School Football Rules|1999|pop-punk
+Sugarcult|Stuck in America|2001|pop-punk
+Sugarcult|Bouncing Off the Walls|2001|pop-punk
+Sugarcult|Memory|2004|pop-punk
+Sugarcult|Pretty Girl (The Way)|2003|pop-punk
+The Starting Line|The Best of Me|2002|pop-punk
+Midtown|Get It Together|2002|pop-punk
+Midtown|Just Rock and Roll|2000|pop-punk
+Allister|Somewhere on Fullerton|2002|pop-punk
+Home Grown|You're Not Alone|2002|pop-punk
+Unwritten Law|Seein' Red|2002|pop-punk
+Unwritten Law|Save Me (Wake Up Call)|2005|pop-punk
+Unwritten Law|Up All Night|2002|pop-punk
+Mest|Cadillac|2001|pop-punk
+Mest|What's the Dillio?|2000|pop-punk
+Mest|Jaded (These Years)|2003|pop-punk
+Fenix TX|All My Fault|1999|pop-punk
+Fenix TX|Threesome|2001|pop-punk
+Autopilot Off|Long Way to Fall|2002|pop-punk
+Autopilot Off|What I Want|2004|pop-punk
+Rufio|White Lights|2003|pop-punk
+Rufio|Above Me|2001|pop-punk
+Slipknot|Sulfur|2008|metal
+Slipknot|Dead Memories|2008|metal
+Slipknot|Snuff|2009|metal
+Slipknot|Spit It Out|2000|metal
+Slipknot|Vermilion|2004|metal
+Slipknot|The Nameless|2005|metal
+Slipknot|Left Behind|2001|metal
+Slipknot|My Plague|2002|metal
+Slipknot|Before I Forget|2005|metal
+Slipknot|Psychosocial|2008|metal
+Slipknot|Duality|2004|metal
+Slipknot|Wait and Bleed|2000|metal
+Trivium|Like Light to the Flies|2004|metal
+Trivium|Pull Harder on the Strings of Your Martyr|2005|metal
+Trivium|A Gunshot to the Head of Trepidation|2005|metal
+Trivium|Dying in Your Arms|2005|metal
+Trivium|Anthem (We Are the Fire)|2006|metal
+Trivium|Entrance of the Conflagration|2006|metal
+Trivium|The Rising|2007|metal
+Trivium|Down from the Sky|2008|metal
+Lamb of God|Laid to Rest|2004|metal
+Lamb of God|Now You've Got Something to Die For|2004|metal
+Lamb of God|Redneck|2006|metal
+Lamb of God|Walk with Me in Hell|2006|metal
+Lamb of God|Set to Fail|2009|metal
+Lamb of God|11th Hour|2003|metal
+Lamb of God|Ruin|2003|metal
+Machine Head|Davidian|1994|metal
+Machine Head|Imperium|2003|metal
+Machine Head|Aesthetics of Hate|2007|metal
+Machine Head|Halo|2007|metal
+Machine Head|Now I Lay Thee Down|2007|metal
+Machine Head|From This Day|1999|metal
+Machine Head|Days Turn Blue to Gray|2004|metal
+Chimaira|Down Again|2003|metal
+Chimaira|Power Trip|2003|metal
+Chimaira|Nothing Remains|2005|metal
+Chimaira|Resurrection|2007|metal
+DevilDriver|I Could Care Less|2003|metal
+DevilDriver|Hold Back the Day|2005|metal
+DevilDriver|End of the Line|2005|metal
+DevilDriver|Clouds Over California|2007|metal
+DevilDriver|Not All Who Wander Are Lost|2007|metal
+Mastodon|March of the Fire Ants|2002|metal
+Mastodon|Iron Tusk|2004|metal
+Mastodon|Blood and Thunder|2004|metal
+Mastodon|Colony of Birchmen|2006|metal
+Mastodon|The Wolf Is Loose|2006|metal
+Mastodon|Divinations|2009|metal
+Mastodon|Oblivion|2009|metal
+In Flames|Pinball Map|2000|metal
+In Flames|Cloud Connected|2002|metal
+In Flames|Trigger|2002|metal
+In Flames|The Quiet Place|2004|metal
+In Flames|Take This Life|2006|metal
+In Flames|Come Clarity|2006|metal
+In Flames|The Mirror's Truth|2008|metal
+In Flames|Alias|2008|metal
+Arch Enemy|Ravenous|2001|metal
+Arch Enemy|We Will Rise|2003|metal
+Arch Enemy|Nemesis|2005|metal
+Arch Enemy|My Apocalypse|2005|metal
+Arch Enemy|Revolution Begins|2007|metal
+Children of Bodom|Needled 24/7|2003|metal
+Children of Bodom|Sixpounder|2003|metal
+Children of Bodom|In Your Face|2005|metal
+Children of Bodom|Are You Dead Yet?|2005|metal
+Children of Bodom|Trashed, Lost & Strungout|2004|metal
+Children of Bodom|Blooddrunk|2008|metal
+Cradle of Filth|Her Ghost in the Fog|2000|metal
+Cradle of Filth|From the Cradle to Enslave|1999|metal
+Cradle of Filth|Born in a Burial Gown|2001|metal
+Cradle of Filth|Babalon A.D. (So Glad for the Madness)|2003|metal
+Cradle of Filth|Nymphetamine Fix|2004|metal
+Cradle of Filth|Temptation|2006|metal
+Dimmu Borgir|Progenies of the Great Apocalypse|2003|metal
+Dimmu Borgir|The Serpentine Offering|2007|metal
+Dimmu Borgir|The Sacrilegious Scorn|2007|metal
+Amon Amarth|The Pursuit of Vikings|2004|metal
+Amon Amarth|Runes to My Memory|2006|metal
+Amon Amarth|Cry of the Black Birds|2006|metal
+Amon Amarth|Twilight of the Thunder God|2008|metal
+Amon Amarth|Guardians of Asgaard|2008|metal
+Soulfly|Back to the Primitive|2000|metal
+Soulfly|Seek 'n' Strike|2002|metal
+Soulfly|Prophecy|2004|metal
+Sepultura|Roots Bloody Roots|1996|metal
+Sepultura|Ratamahatta|1996|metal
+Sepultura|Choke|1998|metal
+Sepultura|Refuse/Resist|1993|metal
+Pantera|Revolution Is My Name|2000|metal
+Pantera|Walk|1992|metal
+Pantera|Cemetery Gates|1990|metal
+Pantera|5 Minutes Alone|1994|metal
+Pantera|I'm Broken|1994|metal
+Slayer|Bloodline|2001|metal
+Slayer|Eyes of the Insane|2006|metal
+Slayer|World Painted Blood|2009|metal
+Slayer|Seasons in the Abyss|1990|metal
+Megadeth|Moto Psycho|2001|metal
+Megadeth|Die Dead Enough|2004|metal
+Megadeth|Head Crusher|2009|metal
+Metallica|I Disappear|2000|metal
+Metallica|St. Anger|2003|metal
+Metallica|Frantic|2003|metal
+Metallica|The Unnamed Feeling|2004|metal
+Metallica|The Day That Never Comes|2008|metal
+Metallica|All Nightmare Long|2008|metal
+DragonForce|Through the Fire and Flames|2006|metal
+DragonForce|Operation Ground and Pound|2006|metal
+DragonForce|Heroes of Our Time|2008|metal
+Black Label Society|Stillborn|2003|metal
+Black Label Society|Suicide Messiah|2005|metal
+Black Label Society|In This River|2005|metal
+Black Label Society|Fire It Up|2005|metal
+Black Label Society|Concrete Jungle|2006|metal
+Down|Stone the Crow|1995|metal
+Down|On March the Saints|2007|metal
+Opeth|The Grand Conjuration|2005|metal
+Opeth|Porcelain Heart|2008|metal
+Opeth|Burden|2008|metal
+Gojira|Vacuity|2008|metal
+Gojira|To Sirius|2006|metal
+SikTh|Bland Street Bloom|2006|metal
+SikTh|Scent of the Obscene|2003|metal
+SikTh|Peep Show|2003|metal
+Raging Speedhorn|The Gush|2001|metal
+Raging Speedhorn|The Hate Song|2002|metal
+Raging Speedhorn|Fuck the Voodooman|2002|metal
+Skindred|Nobody|2004|metal
+Skindred|Pressure|2005|metal
+Skindred|Rat Race|2007|metal
+Skindred|Trouble|2007|metal
+Skindred|Stand for Something|2009|metal
+Job for a Cowboy|Embedded|2007|metal
+Whitechapel|Possession|2008|metal
+Suicide Silence|The Price of Beauty|2008|metal
+Suicide Silence|Unanswered|2008|metal
+Suicide Silence|Wake Up|2009|metal
+The Black Dahlia Murder|Funeral Thirst|2003|metal
+The Black Dahlia Murder|Miasma|2005|metal
+The Black Dahlia Murder|Statutory Ape|2005|metal
+The Black Dahlia Murder|What a Horrible Night to Have a Curse|2007|metal
+The Black Dahlia Murder|Everything Went Black|2007|metal
+Bloodsimple|Straight Hate|2005|metal
+Strapping Young Lad|Love?|2005|metal
+Strapping Young Lad|Wrong Side|2006|metal
+Lacuna Coil|Heaven's a Lie|2002|metal
+Lacuna Coil|Swamped|2004|metal
+Lacuna Coil|Our Truth|2006|metal
+Lacuna Coil|Enjoy the Silence|2006|metal
+Lacuna Coil|Spellbound|2009|metal
+Type O Negative|I Don't Wanna Be Me|2003|metal
+Type O Negative|Black No. 1 (Little Miss Scare-All)|1993|metal
+Motörhead|Ace of Spades|1980|metal
+Motörhead|Whorehouse Blues|2004|metal
+Iron Maiden|The Wicker Man|2000|metal
+Iron Maiden|Rainmaker|2003|metal
+Iron Maiden|Wildest Dreams|2003|metal
+Iron Maiden|Different World|2006|metal
+Judas Priest|Painkiller|1990|metal
+Judas Priest|Breaking the Law|1980|metal
+Bring Me the Horizon|Pray for Plagues|2007|metalcore
+Bring Me the Horizon|For Stevie Wonder's Eyes Only (Braille)|2007|metalcore
+Bring Me the Horizon|Chelsea Smile|2008|metalcore
+Bring Me the Horizon|Diamonds Aren't Forever|2008|metalcore
+Bring Me the Horizon|The Sadness Will Never End|2009|metalcore
+Bring Me the Horizon|The Comedown|2008|metalcore
+Bullet for My Valentine|Hand of Blood|2005|metalcore
+Bullet for My Valentine|4 Words (To Choke Upon)|2005|metalcore
+Bullet for My Valentine|Suffocating Under Words of Sorrow (What Can I Do)|2005|metalcore
+Bullet for My Valentine|All These Things I Hate (Revolve Around Me)|2006|metalcore
+Bullet for My Valentine|Tears Don't Fall|2006|metalcore
+Bullet for My Valentine|Scream Aim Fire|2008|metalcore
+Bullet for My Valentine|Hearts Burst into Fire|2008|metalcore
+Bullet for My Valentine|Waking the Demon|2008|metalcore
+Killswitch Engage|My Curse|2006|metalcore
+Killswitch Engage|The End of Heartache|2004|metalcore
+Killswitch Engage|Rose of Sharyn|2004|metalcore
+Killswitch Engage|My Last Serenade|2002|metalcore
+Killswitch Engage|Fixation on the Darkness|2002|metalcore
+Killswitch Engage|The Arms of Sorrow|2006|metalcore
+Killswitch Engage|Starting Over|2009|metalcore
+As I Lay Dying|Forever|2003|metalcore
+As I Lay Dying|94 Hours|2003|metalcore
+As I Lay Dying|Confined|2005|metalcore
+As I Lay Dying|Through Struggle|2005|metalcore
+As I Lay Dying|The Darkest Nights|2005|metalcore
+As I Lay Dying|Nothing Left|2007|metalcore
+As I Lay Dying|The Sound of Truth|2007|metalcore
+As I Lay Dying|Within Destruction|2007|metalcore
+Unearth|Zombie Autopilot|2004|metalcore
+Unearth|Endless|2004|metalcore
+Unearth|Giles|2006|metalcore
+Unearth|My Will Be Done|2008|metalcore
+Shadows Fall|Thoughts Without Words|2002|metalcore
+Shadows Fall|Destroyer of Senses|2002|metalcore
+Shadows Fall|The Power of I and I|2004|metalcore
+Shadows Fall|What Drives the Weak|2004|metalcore
+Shadows Fall|Inspiration on Demand|2004|metalcore
+Shadows Fall|Redemption|2007|metalcore
+All That Remains|This Calling|2006|metalcore
+All That Remains|The Air That I Breathe|2006|metalcore
+All That Remains|Not Alone|2006|metalcore
+All That Remains|Chiron|2008|metalcore
+All That Remains|Two Weeks|2008|metalcore
+Atreyu|Ain't Love Grand|2002|metalcore
+Atreyu|Lip Gloss and Black|2002|metalcore
+Atreyu|Right Side of the Bed|2004|metalcore
+Atreyu|The Crimson|2004|metalcore
+Atreyu|Ex's and Oh's|2006|metalcore
+Atreyu|Becoming the Bull|2007|metalcore
+Atreyu|Falling Down|2008|metalcore
+Parkway Drive|Smoke 'Em If Ya Got 'Em|2005|metalcore
+Parkway Drive|Boneyards|2007|metalcore
+Parkway Drive|Sleepwalker|2010|metalcore
+Architects|Early Grave|2009|metalcore
+Architects|Follow the Water|2009|metalcore
+Hatebreed|I Will Be Heard|2002|metalcore
+Hatebreed|Perseverance|2002|metalcore
+Hatebreed|This Is Now|2003|metalcore
+Hatebreed|Live for This|2003|metalcore
+Hatebreed|Defeatist|2006|metalcore
+Hatebreed|Destroy Everything|2006|metalcore
+Bleeding Through|Love Lost in a Hail of Gun Fire|2003|metalcore
+Bleeding Through|Kill to Believe|2006|metalcore
+Bleeding Through|Love in Slow Motion|2006|metalcore
+Every Time I Die|Ebolarama|2003|metalcore
+Every Time I Die|Kill the Music|2005|metalcore
+Every Time I Die|We'rewolf|2007|metalcore
+Every Time I Die|The New Black|2005|metalcore
+Norma Jean|Memphis Will Be Laid to Waste|2002|metalcore
+Norma Jean|Bayonetwork: Vultures in Vivid Color|2005|metalcore
+Norma Jean|Blueprints for Future Homes|2006|metalcore
+The Dillinger Escape Plan|Panasonic Youth|2004|metalcore
+The Dillinger Escape Plan|Unretrofied|2004|metalcore
+The Dillinger Escape Plan|Milk Lizard|2007|metalcore
+The Dillinger Escape Plan|Black Bubblegum|2007|metalcore
+Converge|Eagles Become Vultures|2004|metalcore
+Converge|No Heroes|2006|metalcore
+36 Crazyfists|Slit Wrist Theory|2002|metalcore
+36 Crazyfists|At the End of August|2004|metalcore
+36 Crazyfists|Bloodwork|2004|metalcore
+36 Crazyfists|I'll Go Until My Heart Stops|2006|metalcore
+36 Crazyfists|We Gave It Hell|2008|metalcore
+Still Remains|The Worst Is Yet to Come|2005|metalcore
+August Burns Red|Composure|2007|metalcore
+August Burns Red|Meddler|2009|metalcore
+The Devil Wears Prada|Hey John, What's Your Name Again?|2007|metalcore
+The Devil Wears Prada|Dez Moines|2009|metalcore
+The Devil Wears Prada|Danger: Wildman|2009|metalcore
+A Day to Remember|The Plot to Bomb the Panhandle|2007|metalcore
+A Day to Remember|The Downfall of Us All|2009|metalcore
+A Day to Remember|I'm Made of Wax, Larry, What Are You Made Of?|2009|metalcore
+Avenged Sevenfold|Unholy Confessions|2003|metalcore
+Avenged Sevenfold|Bat Country|2005|metalcore
+Avenged Sevenfold|Beast and the Harlot|2006|metalcore
+Avenged Sevenfold|Afterlife|2008|metalcore
+Caliban|I Rape Myself|2006|metalcore
+Caliban|It's Our Burden to Bleed|2006|metalcore
+Heaven Shall Burn|Endzeit|2008|metalcore
+Walls of Jericho|A Trigger Full of Promises|2006|metalcore
+Throwdown|Forever|2003|metalcore
+Throwdown|Burn|2005|metalcore
+Enter Shikari|Sorry You're Not a Winner|2006|post-hardcore
+Enter Shikari|Anything Can Happen in the Next Half Hour|2007|post-hardcore
+Enter Shikari|Jonny Sniper|2007|post-hardcore
+Enter Shikari|Juggernauts|2009|post-hardcore
+Enter Shikari|Mothership|2006|post-hardcore
+Mudvayne|Dig|2000|nu-metal
+Mudvayne|Death Blooms|2001|nu-metal
+Mudvayne|Not Falling|2002|nu-metal
+Mudvayne|World So Cold|2003|nu-metal
+Mudvayne|Happy?|2005|nu-metal
+Mudvayne|Forget to Remember|2005|nu-metal
+Mudvayne|Determined|2005|nu-metal
+Ill Niño|What Comes Around|2002|nu-metal
+Ill Niño|Unreal|2002|nu-metal
+Ill Niño|How Can I Live|2003|nu-metal
+Ill Niño|This Is War|2005|nu-metal
+Spineshank|Synthetic|2000|nu-metal
+Spineshank|New Disease|2000|nu-metal
+Spineshank|Smothered|2003|nu-metal
+American Head Charge|Just So You Know|2001|nu-metal
+American Head Charge|All Wrapped Up|2001|nu-metal
+Coal Chamber|Loco|1997|nu-metal
+Coal Chamber|Fiend|2002|nu-metal
+Coal Chamber|Shock the Monkey|1999|nu-metal
+Otep|Blood Pigs|2002|nu-metal
+Otep|Warhead|2004|nu-metal
+Dry Kill Logic|Nightmare|2001|nu-metal
+Nothingface|Bleeder|2000|nu-metal
+Nothingface|Ether|2003|nu-metal
+Kittie|Brackish|2000|nu-metal
+Kittie|Charlotte|2000|nu-metal
+Kittie|What I Always Wanted|2001|nu-metal
+Fear Factory|Linchpin|2001|industrial
+Fear Factory|Cyberwaste|2004|industrial
+Fear Factory|Archetype|2004|industrial
+Fear Factory|Replica|1995|industrial
+Static-X|Push It|1999|industrial
+Static-X|This Is Not|2001|industrial
+Static-X|Black and White|2001|industrial
+Static-X|The Only|2003|industrial
+Static-X|I'm the One|2005|industrial
+Static-X|Destroyer|2007|industrial
+Pitchshifter|Genius|1998|industrial
+Pitchshifter|Shutdown|2002|industrial
+Ministry|N.W.O.|1992|industrial
+Ministry|Jesus Built My Hotrod|1991|industrial
+Dope|Die MF Die|2001|industrial
+Dope|Debonaire|1999|industrial
+Combichrist|Get Your Body Beat|2006|industrial

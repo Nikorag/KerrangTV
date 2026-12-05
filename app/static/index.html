@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kerrang! TV 00s, Scuzz, P-Rock - Control Room</title>
+<style>
+:root{--bg:#111214;--panel:#1b1d21;--panel2:#24272c;--line:#33373e;--text:#e8e8e6;--dim:#9aa0a8;--acc:#ffd400;--ok:#4cc38a;--bad:#ff6369;--warn:#f5a623}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:20px;padding:10px 20px;background:#000;border-bottom:3px solid var(--acc);flex-wrap:wrap}
+header img{height:30px;max-width:150px;object-fit:contain}
+#chan{display:flex;gap:2px;background:var(--panel2);border-radius:5px;padding:2px}
+#chan button{background:none;border:0;color:var(--dim);padding:5px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;border-radius:4px;white-space:nowrap}
+#chan button.on{background:var(--text);color:#000}
+.chrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}.chrow:last-child{border-bottom:0}
+.chrow img{height:26px;width:90px;object-fit:contain;flex:none}.chrow .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrow.on b.nm{color:var(--acc)}.checks label{margin-right:14px;color:var(--text);white-space:nowrap}
+header .onair{margin-left:auto;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50vw}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button{background:none;border:0;color:var(--dim);padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:4px}
+nav button.on{color:#000;background:var(--acc)}
+main{padding:20px;max-width:1400px;margin:0 auto}
+section{display:none}section.on{display:block}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin:0 0 10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.tile>span{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.tile small{color:var(--dim);display:block}
+.np{display:flex;gap:16px;align-items:center}.np img{width:200px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:#000}
+.np h3{margin:0;font-size:22px}.np p{margin:2px 0;color:var(--dim)}
+.bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--acc)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td img.th{width:64px;aspect-ratio:16/9;object-fit:cover;border-radius:3px;display:block;background:#000}
+tr.off td{opacity:.45}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:var(--panel2);color:var(--dim);white-space:nowrap}
+.badge.ok,.badge.aired,.badge.playing{color:var(--ok)}.badge.bad,.badge.failed{color:var(--bad)}.badge.warn,.badge.skipped,.badge.slate,.badge.starting{color:var(--warn)}
+.badge.cat{color:var(--acc)}
+input,select,textarea,button{font:inherit}
+input[type=text],input[type=number],input[type=search],input[type=url],select,textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:6px 8px;max-width:100%}
+textarea{width:100%;min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+button.b{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:6px 12px;cursor:pointer}
+button.b:hover{border-color:var(--dim)}button.b.p{background:var(--acc);border-color:var(--acc);color:#000;font-weight:600}button.b.d{color:var(--bad)}
+button.b:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.row .grow{flex:1;min-width:200px}
+.dim{color:var(--dim)}.small{font-size:12.5px}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.form{display:grid;grid-template-columns:minmax(170px,240px) 1fr;gap:8px 14px;align-items:center}.form label{color:var(--dim)}.form .hint{grid-column:2;color:var(--dim);font-size:12px;margin-top:-4px}
+#toast{position:fixed;right:20px;bottom:20px;background:#000;border:1px solid var(--acc);padding:10px 16px;border-radius:6px;display:none;max-width:480px;z-index:9}
+#toast.err{border-color:var(--bad)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:20px;min-width:min(520px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
+.scroll{overflow-x:auto}.events div{padding:3px 0;border-bottom:1px solid var(--line)}
+.urlbox{display:flex;gap:8px;align-items:center;margin:4px 0}.urlbox code{background:var(--panel2);padding:4px 8px;border-radius:4px;flex:1;overflow:auto;white-space:nowrap}
+a{color:var(--acc)}
+@media(max-width:700px){.np{flex-direction:column;align-items:flex-start}.form{grid-template-columns:1fr}.form .hint{grid-column:1}}
+</style>
+</head>
+<body>
+<header>
+  <img id="hdr-logo" src="/logo.png" alt="">
+  <div id="chan" title="Channel shown on the Dashboard, Schedule and Settings tabs"></div>
+  <nav id="nav"></nav>
+  <div class="onair" id="onair"></div>
+</header>
+<main>
+
+<section id="dashboard">
+  <div class="grid g2">
+    <div class="panel"><h2 id="np-h">On air</h2><div id="np"></div></div>
+    <div class="panel"><h2>All channels</h2><div id="chans"></div></div>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid g2">
+    <div class="panel"><h2>Coming up</h2><div class="scroll"><table id="up"></table></div></div>
+    <div>
+      <div class="panel"><h2>Stream health</h2><div id="health"></div></div>
+      <div class="panel"><h2>IPTV endpoints</h2><div id="urls"></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="library">
+  <div class="panel">
+    <div class="row">
+      <input type="search" id="f-q" class="grow" placeholder="Search artist or title...">
+      <select id="f-category"><option value="">All categories</option><option value="interstitials">All interstitials</option></select>
+      <select id="f-status"><option value="">Any status</option><option value="problem">Unavailable / problem</option></select>
+      <select id="f-genre"><option value="">Any genre</option></select>
+      <select id="f-channel"><option value="">Any channel</option></select>
+      <select id="f-enabled"><option value="">Enabled + disabled</option><option value="1">Enabled</option><option value="0">Disabled</option></select>
+      <select id="f-sort"><option value="artist">Sort: artist</option><option value="title">title</option><option value="year">year</option><option value="added">recently added</option><option value="plays">most played</option><option value="status">status</option><option value="checked">last checked</option></select>
+    </div>
+    <div class="row small">
+      <span id="lib-count" class="dim"></span><span class="grow"></span>
+      <span class="dim">With selected:</span>
+      <button class="b" data-bulk="enable">Enable</button><button class="b" data-bulk="disable">Disable</button>
+      <select id="bulk-cat"><option value="">Set category...</option></select>
+      <select id="bulk-genre"><option value="">Set genre...</option></select>
+      <select id="bulk-chan"><option value="">Set channels...</option></select>
+      <button class="b" data-bulk="check">Check availability</button><button class="b d" data-bulk="delete">Delete</button>
+    </div>
+    <div class="scroll"><table id="lib"></table></div>
+    <div class="row" style="margin-top:10px"><button class="b" id="pg-prev">&larr; Prev</button><span id="pg" class="dim"></span><button class="b" id="pg-next">Next &rarr;</button>
+      <span class="grow"></span><button class="b" id="chk-problem">Re-check unavailable</button><button class="b" id="chk-due">Check next 25 due</button><a href="/api/export" download><button class="b" type="button">Export library (JSON)</button></a></div>
+  </div>
+</section>
+
+<section id="add">
+  <div class="panel" id="job" style="display:none"><h2>Import progress</h2><div id="job-body"></div></div>
+  <div class="grid g2">
+    <div class="panel"><h2>Add a YouTube video</h2>
+      <div class="row"><input type="url" id="a-url" class="grow" placeholder="https://www.youtube.com/watch?v=..."></div>
+      <div class="row"><select id="a-cat"></select><select id="a-genre"><option value="">Genre (optional)</option></select><button class="b p" id="a-go">Add</button></div>
+      <p class="dim small">Title, artist, duration and year are fetched automatically; edit them afterwards in the library.</p></div>
+    <div class="panel"><h2>Import a YouTube playlist</h2>
+      <div class="row"><input type="url" id="p-url" class="grow" placeholder="https://www.youtube.com/playlist?list=..."></div>
+      <div class="row"><select id="p-cat"></select><select id="p-genre"><option value="">Genre (optional)</option></select><button class="b p" id="p-go">Import playlist</button></div>
+      <p class="dim small">Every video in the playlist is added; duplicates are skipped. Availability is verified in the background.</p></div>
+    <div class="panel"><h2>Search YouTube</h2>
+      <div class="row"><input type="search" id="s-q" class="grow" placeholder="e.g. Hundred Reasons Silver official video"><select id="s-cat"></select><button class="b p" id="s-go">Search</button></div>
+      <div class="scroll"><table id="s-res"></table></div></div>
+    <div class="panel"><h2>Import a list of URLs</h2>
+      <textarea id="l-text" placeholder="One YouTube URL (or playlist URL) per line"></textarea>
+      <div class="row" style="margin-top:8px"><select id="l-cat"></select><select id="l-genre"><option value="">Genre (optional)</option></select><button class="b p" id="l-go">Import URLs</button></div></div>
+    <div class="panel"><h2>Import a manifest (CSV or JSON)</h2>
+      <textarea id="m-text" placeholder='CSV with a header row: url,artist,title,year,genre,category,weight,channels&#10;or JSON: {"items":[{"url":"...","artist":"...","title":"...","category":"music_video"}]}'></textarea>
+      <div class="row" style="margin-top:8px"><input type="file" id="m-file" accept=".csv,.json,.txt"><button class="b p" id="m-go">Import manifest</button></div>
+      <p class="dim small">Rows without a title/duration are looked up on YouTube. Optional <span class="mono">channels</span> column: e.g. <span class="mono">scuzz</span> or <span class="mono">kerrang prock</span> to keep an item to those channels (blank = all). The exported library file can be re-imported here.</p></div>
+    <div class="panel"><h2>Local files (your own idents &amp; bumpers)</h2>
+      <p class="dim small">Copy video files into the <span class="mono">media/</span> folder of the data volume (sub-folders <span class="mono">idents/</span>, <span class="mono">bumpers/</span>, <span class="mono">promos/</span>, <span class="mono">videos/</span> set the category), then scan.</p>
+      <div class="row"><select id="lo-cat"></select><button class="b p" id="lo-go">Scan media folder</button></div></div>
+  </div>
+</section>
+
+<section id="schedule">
+  <div class="row"><button class="b" id="sk">Skip current item</button><button class="b" id="rb">Re-plan upcoming schedule</button><span class="dim small" id="blk"></span></div>
+  <div class="grid g2">
+    <div class="panel"><h2>Upcoming</h2><div class="scroll"><table id="sc-up"></table></div></div>
+    <div class="panel"><h2>Playback history</h2><div class="scroll"><table id="sc-hist"></table></div></div>
+  </div>
+</section>
+
+<section id="settings">
+  <div class="grid g2" id="set-forms"></div>
+  <div class="panel"><h2 id="logo-h">Station logo</h2>
+    <div class="row"><img id="logo-prev" src="/logo.png" style="height:60px;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0/16px 16px;padding:6px;border-radius:4px">
+      <input type="file" id="logo-file" accept="image/png,image/svg+xml,image/*"><button class="b p" id="logo-up">Upload</button><button class="b" id="logo-reset">Restore default</button></div>
+    <p class="dim small">Transparent PNG recommended. Each channel has its own logo. Size, position and opacity are set under "Stream" above (shared), with a per-channel size factor under "Channel". Changes apply from the next item.</p></div>
+  <div class="row"><button class="b p" id="set-save">Save settings</button><span class="dim small">Stream changes apply from the next item; schedule changes re-plan the upcoming items.</span></div>
+</section>
+</main>
+<div id="toast"></div>
+<dialog id="dlg"><h2>Edit item</h2><div class="form" id="dlg-form"></div>
+  <div class="row" style="margin-top:16px;justify-content:flex-end"><a id="dlg-link" target="_blank" rel="noopener" class="small">Open source</a><span class="grow"></span><button class="b" id="dlg-cancel">Cancel</button><button class="b p" id="dlg-save">Save</button></div></dialog>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dur=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,"0");return h?`${h}:${String(m).padStart(2,"0")}:${x}`:`${m}:${x}`};
+const clock=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const ago=t=>{if(!t)return "never";const s=Date.now()/1000-t;return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<172800?Math.round(s/3600)+" h ago":Math.round(s/86400)+" d ago"};
+let META={categories:[],genres:[],channels:[]}, SETTINGS=null, toastT;
+let CH=new URLSearchParams(location.search).get("channel")||localStorage.getItem("channel")||"kerrang";   // /?channel=scuzz deep-links a channel
+const cq=p=>p+(p.includes("?")?"&":"?")+"channel="+encodeURIComponent(CH);        // address the selected channel
+const chName=slug=>(META.channels.find(c=>c.slug===slug)||{name:slug}).name;
+const logoSrc=slug=>slug==="kerrang"?"/logo.png":`/logo/${slug}.png`;
+const chanText=v=>!v?'<span class="dim">all</span>':v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
+function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="${c.slug}" class="${c.slug===CH?"on":""}">${esc(c.name)}</button>`).join("");$("#hdr-logo").src=logoSrc(CH)}
+async function setChan(slug){if(slug===CH)return;CH=slug;localStorage.setItem("channel",CH);$("#set-forms").innerHTML="";drawChan();try{await loadSettings()}catch(e){}refresh()}
+$("#chan").onclick=e=>{if(e.target.dataset.ch)setChan(e.target.dataset.ch)};
+function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className=err?"err":"";t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",err?7000:3500)}
+async function api(path,opt={}){
+  if(opt.json!==undefined){opt.body=JSON.stringify(opt.json);opt.headers={"Content-Type":"application/json"};delete opt.json}
+  const r=await fetch(path,opt);let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok){const m=d.error||`${r.status} ${r.statusText}`;toast(m,true);throw new Error(m)}
+  return d}
+const catLabel=c=>({music_video:"Music video",ident:"Ident",bumper:"Bumper",interstitial:"Interstitial",promo:"Promo",other:"Other"}[c]||c);
+const statusBadge=i=>{const s=i.status,c=s==="ok"?"ok":s==="unchecked"?"":"bad";return `<span class="badge ${c}" title="${esc(i.status_detail||"")}">${esc(s.replace("_"," "))}</span>`};
+const thumb=i=>i.thumbnail?`<img class="th" loading="lazy" src="${esc(i.thumbnail)}" alt="">`:`<div class="th" style="width:64px;aspect-ratio:16/9;background:#000;border-radius:3px"></div>`;
+const what=i=>i.title==null?'<span class="dim">(removed item)</span>':`${i.artist?`<b>${esc(i.artist)}</b> &ndash; `:""}${esc(i.title)}`;
+
+/* ---------- tabs ---------- */
+const TABS=[["dashboard","Dashboard"],["library","Library"],["add","Add content"],["schedule","Schedule"],["settings","Settings"]];
+$("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}">${l}</button>`).join("");
+function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));location.hash=id;refresh()}
+$("#nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
+const active=()=>($("section.on")||{}).id;
+
+/* ---------- dashboard ---------- */
+async function loadStatus(){
+  const d=await api(cq("/api/status")),np=d.now_playing,s=d.stream,c=d.counts,sy=d.system;
+  $("#onair").innerHTML=np?`<span class="badge ${s.state}">${s.state==="idle"?"on schedule":s.state}</span> ${what(np)}`:"nothing scheduled";
+  if(active()!=="dashboard")return;
+  $("#np-h").textContent="On air: "+chName(CH);
+  $("#chans").innerHTML=d.channels.map(c=>{const n=c.now_playing;return `<div class="chrow ${c.slug===CH?"on":""}" data-ch="${c.slug}"><img src="${logoSrc(c.slug)}" alt=""><div class="t"><b class="nm">${esc(c.number||"")} ${esc(c.name)}</b> <span class="badge ${c.healthy?c.state:"bad"}">${c.state==="idle"?"standby":c.state}</span>${c.clients?` <span class="badge ok">${c.clients} watching</span>`:""}<div class="small dim">${n?what(n):"nothing scheduled"}</div></div></div>`}).join("");
+  $("#np").innerHTML=np?`<div class="np">${np.thumbnail?`<img src="${esc(np.thumbnail)}" alt="">`:""}<div style="flex:1;min-width:0">
+    <h3>${esc(np.title??"(removed)")}</h3><p>${esc(np.artist||"")}${np.year?` &middot; ${np.year}`:""}${np.genre?` &middot; ${esc(np.genre)}`:""} &middot; <span class="badge cat">${catLabel(np.category)}</span></p>
+    <p class="small">${dur(np.position)} / ${dur(np.duration)} &middot; started ${clock(np.start)}${d.block?` &middot; block: ${esc(d.block)}`:""}</p>
+    <div class="bar"><i style="width:${Math.min(100,np.position/np.duration*100).toFixed(1)}%"></i></div></div></div>`
+    :`<p class="dim">Nothing to play. Add content on the "Add content" tab - the channel shows a holding slate until then.</p>`;
+  const tile=(v,l,sub="")=>`<div class="tile"><b>${v}</b><span>${l}</span>${sub?`<small>${sub}</small>`:""}</div>`;
+  $("#tiles").innerHTML=tile(c.videos_available,"Videos available",`${c.videos} in library`)+tile(c.interstitials_available,"Interstitials",`${c.interstitials} in library`)
+    +tile(`<span style="color:${c.unavailable?"var(--bad)":"inherit"}">${c.unavailable}</span>`,"Unavailable",`${c.unchecked} not yet checked`)
+    +tile(`<span style="color:${s.healthy?"var(--ok)":"var(--bad)"}">${s.state==="idle"?"Standby":s.state[0].toUpperCase()+s.state.slice(1)}</span>`,"This channel",`${s.clients} viewer${s.clients===1?"":"s"}${s.bitrate_kbps?` &middot; ${s.bitrate_kbps} kb/s`:""}`)
+    +tile(`${((sy.cpu_percent||0)+(sy.ffmpeg_cpu_percent||0)).toFixed(0)}%`,"CPU, all channels",`of one core &middot; app ${sy.cpu_percent||0}% &middot; ffmpeg ${sy.ffmpeg_cpu_percent||0}%`)
+    +tile(`${((sy.rss_mb||0)+(sy.ffmpeg_rss_mb||0)).toFixed(0)} MB`,"Memory",`app ${sy.rss_mb||0} &middot; ffmpeg ${sy.ffmpeg_rss_mb||0}`);
+  $("#up").innerHTML=`<tr><th>Time</th><th></th><th>Item</th><th>Type</th><th class="n">Length</th></tr>`+d.upcoming.map(u=>`<tr><td class="mono">${clock(u.start)}</td><td>${thumb(u)}</td><td>${what(u)}</td><td><span class="badge cat">${catLabel(u.category)}</span></td><td class="n">${dur(u.duration)}</td></tr>`).join("");
+  const ch=d.checks;
+  $("#health").innerHTML=`<p>${s.state==="idle"?"Standing by: the schedule advances in real time and encoding starts the moment a viewer tunes in (zero CPU while nobody watches).":`Streaming to ${s.clients} client(s) in <b>${esc(s.mode)}</b> mode.`}</p>
+    <p class="small dim">Items played ${s.items_played} &middot; failures ${s.failures} &middot; source restarts ${s.ffmpeg_restarts} &middot; ffmpeg ${esc(s.ffmpeg_version||"?")}${d.ffmpeg?"":' &middot; <b style="color:var(--bad)">ffmpeg not found</b>'}
+    <br>Availability checks: last run ${ago(ch.last_run)}${ch.running?" (running now)":""}${ch.rate_limited_until?` &middot; <span style="color:var(--warn)">paused until ${clock(ch.rate_limited_until)} (YouTube rate limit)</span>`:""}</p>
+    ${s.last_error?`<p class="small" style="color:var(--bad)">Last error (${ago(s.last_error_at)}): ${esc(s.last_error)}</p>`:""}
+    ${s.client_list.length?`<p class="small">${s.client_list.map(c=>`${esc(c.peer)} &middot; ${esc(c.agent||"?")} &middot; ${dur(c.seconds)}`).join("<br>")}</p>`:""}
+    <div class="events small dim">${s.events.slice(0,8).map(e=>`<div><span class="mono">${clock(e.ts)}</span> ${esc(e.kind)}: ${esc(e.msg)}</div>`).join("")}</div>`;
+  $("#urls").innerHTML=[["M3U playlist (all channels)",d.urls.m3u],["XMLTV guide (all channels)",d.urls.epg],...d.channels.map(c=>[`Stream: ${c.name}`,c.stream])].map(([l,u])=>`<div class="small dim">${l}</div><div class="urlbox"><code>${esc(u)}</code><button class="b" data-copy="${esc(u)}">Copy</button></div>`).join("");
+}
+$("#chans").onclick=e=>{const r=e.target.closest(".chrow");if(r)setChan(r.dataset.ch)};
+document.body.addEventListener("click",e=>{const u=e.target.dataset&&e.target.dataset.copy;if(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast("Copied"),()=>toast(u))}});
+
+/* ---------- library ---------- */
+let page=0;const PER=50;let libTotal=0;
+async function loadLib(){
+  const p=new URLSearchParams({q:$("#f-q").value,category:$("#f-category").value,status:$("#f-status").value,genre:$("#f-genre").value,enabled:$("#f-enabled").value,channel:$("#f-channel").value,sort:$("#f-sort").value,limit:PER,offset:page*PER});
+  const d=await api("/api/items?"+p);libTotal=d.total;
+  $("#lib-count").textContent=`${d.total} item${d.total===1?"":"s"}`;
+  $("#pg").textContent=`Page ${page+1} of ${Math.max(1,Math.ceil(d.total/PER))}`;
+  $("#lib").innerHTML=`<tr><th><input type="checkbox" id="sel-all"></th><th></th><th>Artist</th><th>Title</th><th>Year</th><th>Genre</th><th>Category</th><th>Channels</th><th class="n">Length</th><th class="n">Weight</th><th class="n">Plays</th><th>Status</th><th>Checked</th><th>On</th><th></th></tr>`
+   +d.items.map(i=>`<tr class="${i.enabled?"":"off"}" data-id="${i.id}"><td><input type="checkbox" class="sel" value="${i.id}"></td><td>${thumb(i)}</td><td>${esc(i.artist)}</td><td>${esc(i.title)||'<span class="dim">(untitled)</span>'}</td><td>${i.year||""}</td><td>${esc(i.genre)}</td><td><span class="badge cat">${catLabel(i.category)}</span></td><td>${chanText(i.channels)}</td><td class="n">${dur(i.duration)}</td><td class="n">${i.weight}</td><td class="n">${i.play_count}</td><td>${statusBadge(i)}</td><td class="small dim">${ago(i.last_checked)}</td><td><input type="checkbox" class="tog" ${i.enabled?"checked":""}></td><td><button class="b ed">Edit</button></td></tr>`).join("");
+  LIB=Object.fromEntries(d.items.map(i=>[i.id,i]));
+}
+let LIB={};
+["f-q","f-category","f-status","f-genre","f-channel","f-enabled","f-sort"].forEach(id=>$("#"+id).addEventListener("input",()=>{page=0;loadLib()}));
+$("#pg-prev").onclick=()=>{if(page>0){page--;loadLib()}};$("#pg-next").onclick=()=>{if((page+1)*PER<libTotal){page++;loadLib()}};
+$("#lib").addEventListener("change",async e=>{const tr=e.target.closest("tr");
+  if(e.target.id==="sel-all")$$(".sel").forEach(c=>c.checked=e.target.checked);
+  if(e.target.classList.contains("tog")){await api(`/api/items/${tr.dataset.id}`,{method:"PATCH",json:{enabled:e.target.checked}});tr.classList.toggle("off",!e.target.checked)}});
+$("#lib").addEventListener("click",e=>{if(e.target.classList.contains("ed"))editItem(LIB[e.target.closest("tr").dataset.id])});
+const selected=()=>$$(".sel:checked").map(c=>+c.value);
+async function bulk(action,patch){const ids=selected();if(!ids.length)return toast("Select some items first",true);
+  if(action==="delete"&&!confirm(`Delete ${ids.length} item(s) from the library?`))return;
+  const d=await api("/api/items/bulk",{method:"POST",json:{ids,action,patch}});if(d.job)watchJob(d.job,false);else toast(`Updated ${ids.length} item(s)`);loadLib()}
+$$("[data-bulk]").forEach(b=>b.onclick=()=>{const a=b.dataset.bulk;if(a==="enable")bulk("update",{enabled:true});else if(a==="disable")bulk("update",{enabled:false});else bulk(a)});
+$("#bulk-cat").onchange=e=>{if(e.target.value)bulk("update",{category:e.target.value});e.target.value=""};
+$("#bulk-genre").onchange=e=>{if(e.target.value)bulk("update",{genre:e.target.value});e.target.value=""};
+$("#bulk-chan").onchange=e=>{if(e.target.value)bulk("update",{channels:e.target.value==="all"?"":e.target.value});e.target.value=""};
+$("#chk-problem").onclick=async()=>watchJob((await api("/api/check",{method:"POST",json:{scope:"problem"}})).job,false);
+$("#chk-due").onclick=async()=>watchJob((await api("/api/check",{method:"POST",json:{scope:"due",limit:25}})).job,false);
+let editing=null;
+function editItem(i){editing=i;const opt=(list,v,lab=x=>x)=>list.map(x=>`<option value="${esc(x)}" ${x===v?"selected":""}>${esc(lab(x))}</option>`).join("");
+  const genres=[...new Set([...META.genres,i.genre].filter(Boolean))];
+  $("#dlg-form").innerHTML=`<label>Artist</label><input type="text" id="e-artist" value="${esc(i.artist)}"><label>Title</label><input type="text" id="e-title" value="${esc(i.title)}">
+   <label>Year</label><input type="number" id="e-year" value="${i.year||""}"><label>Genre</label><input type="text" id="e-genre" list="genre-list" value="${esc(i.genre)}"><datalist id="genre-list">${genres.map(g=>`<option value="${esc(g)}">`).join("")}</datalist>
+   <label>Category</label><select id="e-category">${opt(META.categories,i.category,catLabel)}</select>
+   <label>Channels</label><div class="checks">${META.channels.map(c=>`<label><input type="checkbox" class="e-ch" value="${c.slug}" ${!i.channels||i.channels.split(",").includes(c.slug)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div><div class="hint">Where this item may be scheduled. How often it comes up on each channel is decided by that channel's genre and artist weights.</div>
+   <label>Scheduling weight</label><input type="number" id="e-weight" step="0.1" min="0" max="100" value="${i.weight}"><div class="hint">1 = normal, 2 = twice as often, 0 = never scheduled</div>
+   <label>Duration (seconds)</label><input type="number" id="e-duration" step="1" min="0" value="${Math.round(i.duration)}">
+   <label>Status</label><div>${statusBadge(i)} <span class="small dim">${esc(i.status_detail||"")} ${i.fail_count?`&middot; ${i.fail_count} playback failure(s)`:""}</span> ${["ok","unchecked"].includes(i.status)?"":'<label class="small"><input type="checkbox" id="e-reset"> clear and re-check</label>'}</div>
+   <label>Source</label><div class="small dim mono">${esc(i.source)}: ${esc(i.video_id||i.location||"")} &middot; added via ${esc(i.added_via||"?")}</div>`;
+  const a=$("#dlg-link");if(i.source==="youtube"){a.href="https://www.youtube.com/watch?v="+encodeURIComponent(i.video_id);a.style.display=""}else a.style.display="none";
+  $("#dlg").showModal()}
+$("#dlg-cancel").onclick=()=>$("#dlg").close();
+$("#dlg-save").onclick=async()=>{const p={artist:$("#e-artist").value,title:$("#e-title").value,year:$("#e-year").value||null,genre:$("#e-genre").value,category:$("#e-category").value,weight:+$("#e-weight").value,duration:+$("#e-duration").value,channels:$$(".e-ch:checked").map(c=>c.value)};
+  if(!p.channels.length)return toast("Tick at least one channel (or disable the item instead)",true);
+  if($("#e-reset")&&$("#e-reset").checked)p.status="unchecked";
+  await api(`/api/items/${editing.id}`,{method:"PATCH",json:p});$("#dlg").close();toast("Saved");loadLib()};
+
+/* ---------- add content ---------- */
+async function watchJob(job,showPanel=true){
+  if(showPanel)$("#job").style.display="";
+  for(;;){
+    if(showPanel)$("#job-body").innerHTML=`<p><b>${esc(job.kind)}</b>${job.title?` &ldquo;${esc(job.title)}&rdquo;`:""}: ${job.done}/${job.total||"?"} processed &middot; <span style="color:var(--ok)">${job.added} added</span> &middot; ${job.duplicates} already in library &middot; <span style="color:${job.errors.length?"var(--bad)":"inherit"}">${job.errors.length} error(s)</span> ${job.finished?"&middot; <b>done</b>":"&middot; working..."}</p>
+      <div class="bar"><i style="width:${job.total?job.done/job.total*100:job.finished?100:5}%"></i></div>${job.errors.length?`<div class="small mono" style="color:var(--bad);margin-top:8px;max-height:160px;overflow:auto">${job.errors.map(esc).join("<br>")}</div>`:""}`;
+    if(job.finished)break;
+    await new Promise(r=>setTimeout(r,1000));
+    try{job=(await api("/api/jobs/"+job.id)).job}catch(e){break}
+  }
+  if(job.kind==="check"){const r=job.result||{};toast(r.skipped?`Check skipped: ${r.skipped}`:`Checked ${r.checked||0}: ${r.ok||0} ok, ${r.problems||0} with problems${r.transient?`, ${r.transient} could not be checked`:""}`);if(active()==="library")loadLib()}
+  else toast(`Import finished: ${job.added} added, ${job.duplicates} duplicates, ${job.errors.length} errors`,job.errors.length>0&&!job.added);
+}
+const busy=async(btn,fn)=>{btn.disabled=true;try{await fn()}catch(e){}finally{btn.disabled=false}};
+$("#a-go").onclick=e=>busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:$("#a-url").value,category:$("#a-cat").value,genre:$("#a-genre").value}});
+  toast(d.result==="duplicate"?"Already in the library":`Added: ${d.item.artist} - ${d.item.title}`+(d.item.status!=="ok"?` (status: ${d.item.status})`:""));if(d.result==="added")$("#a-url").value=""});
+$("#p-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/playlist",{method:"POST",json:{url:$("#p-url").value,category:$("#p-cat").value,genre:$("#p-genre").value}})).job));
+$("#l-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/urls",{method:"POST",json:{text:$("#l-text").value,category:$("#l-cat").value,genre:$("#l-genre").value}})).job));
+$("#m-file").onchange=async e=>{const f=e.target.files[0];if(f)$("#m-text").value=await f.text()};
+$("#m-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/manifest",{method:"POST",json:{text:$("#m-text").value}})).job));
+$("#lo-go").onclick=e=>busy(e.target,async()=>{const r=(await api("/api/import/local",{method:"POST",json:{category:$("#lo-cat").value}})).result;toast(`Local scan: ${r.added} added, ${r.duplicates} already known, ${r.unreadable} unreadable`)});
+$("#s-go").onclick=e=>busy(e.target,async()=>{const d=await api("/api/search?q="+encodeURIComponent($("#s-q").value));
+  $("#s-res").innerHTML=d.results.length?d.results.map(r=>`<tr><td>${thumb(r)}</td><td>${esc(r.raw_title)}<div class="small dim">${esc(r.channel)} &middot; ${dur(r.duration)}</div></td><td>${r.in_library?'<span class="badge ok">in library</span>':`<button class="b sadd" data-id="${esc(r.video_id)}">Add</button>`}</td></tr>`).join(""):'<tr><td class="dim">No results</td></tr>'});
+$("#s-q").onkeydown=e=>{if(e.key==="Enter")$("#s-go").click()};
+$("#s-res").onclick=e=>{if(e.target.classList.contains("sadd"))busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:e.target.dataset.id,category:$("#s-cat").value}});e.target.outerHTML='<span class="badge ok">added</span>';toast(`Added: ${d.item.artist} - ${d.item.title}`)})};
+
+/* ---------- schedule ---------- */
+async function loadSchedule(){const d=await api(cq("/api/schedule"));
+  const np=d.now_playing;
+  $("#sc-up").innerHTML=`<tr><th>Time</th><th>Item</th><th>Type</th><th class="n">Length</th></tr>`+(np?`<tr><td class="mono">${clock(np.start)}</td><td>${what(np)} <span class="badge playing">on air</span></td><td><span class="badge cat">${catLabel(np.category)}</span></td><td class="n">${dur(np.position)} / ${dur(np.duration)}</td></tr>`:"")
+   +d.upcoming.map(u=>`<tr><td class="mono">${clock(u.start)}</td><td>${what(u)}</td><td><span class="badge cat">${catLabel(u.category)}</span></td><td class="n">${dur(u.duration)}</td></tr>`).join("");
+  $("#sc-hist").innerHTML=`<tr><th>Time</th><th>Item</th><th>Result</th></tr>`+(d.history.map(h=>`<tr><td class="mono">${new Date(h.start*1000).toLocaleString([], {day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})}</td><td>${what(h)}${h.note?`<div class="small dim">${esc(h.note)}</div>`:""}</td><td><span class="badge ${h.state}" title="${h.state==="scheduled"?"Went out on schedule with nobody tuned in":""}">${h.state==="scheduled"?"unwatched":h.state}</span></td></tr>`).join("")||'<tr><td class="dim" colspan="3">Nothing yet</td></tr>')}
+$("#sk").onclick=async()=>{await api(cq("/api/schedule/skip"),{method:"POST"});toast("Skipped on "+chName(CH));setTimeout(loadSchedule,600)};
+$("#rb").onclick=async()=>{await api(cq("/api/schedule/rebuild"),{method:"POST"});toast("Upcoming schedule re-planned for "+chName(CH));loadSchedule()};
+
+/* ---------- settings ---------- */
+const FORMS=[["channel","Channel",[["name","Channel name"],["id","Channel ID (tvg-id)","","Keep stable once added to Dispatcharr"],["number","Channel number","number"],["group","Group title"],["logo_url","Guide logo URL","","Blank = this server's copy of the channel logo"],["logo_scale","On-screen logo size factor","number","1 = the logo width set under Stream; use it to balance wide and compact logos"],["epg_title","Guide programme title"],["epg_description","Guide description"],["epg_block_minutes","Guide block length (min)","number"],["epg_hours","Guide hours ahead","number"]]],
+ ["stream","Stream",[["mode","Mode",["overlay","copy"],"overlay = SD encode with logo; copy = remux only, no logo, near-zero CPU"],["width","Width","number"],["height","Height","number"],["fps","Frame rate","number"],["video_bitrate_k","Video bitrate (kb/s)","number"],["audio_bitrate_k","Audio bitrate (kb/s)","number"],["preset","x264 preset",["ultrafast","superfast","veryfast","faster","fast","medium"],"Faster = less CPU, lower quality"],["encoder","Video encoder",["libx264","h264_vaapi","h264_qsv","h264_nvenc"],"GPU encoders are optional and need device access"],["source_max_height","Max source height","number"],["logo_enabled","Show logo","bool"],["logo_width_pct","Logo width (% of frame)","number"],["logo_margin_x","Logo margin from right (px)","number"],["logo_margin_y","Logo margin from top (px)","number"],["logo_opacity","Logo opacity (0-1)","number"],["caption_enabled","Show artist / title at start of videos","bool"],["caption_start","Caption appears at (s)","number"],["caption_seconds","Caption stays for (s)","number"],["caption_margin_x","Caption margin from left (px)","number"],["caption_margin_y","Caption margin from bottom (px)","number"],["caption_font","Caption font file","text","Path to a .ttf inside the container; empty = built-in"],["idle_timeout","Stop after last viewer (s)","number"],["max_clients","Max simultaneous clients","number"],["stall_timeout","Stall timeout (s)","number"]]],
+ ["schedule","Scheduling",[["timezone","Timezone (for blocks)"],["repeat_minutes","Don't repeat a video within (min)","number"],["artist_gap","Artist separation (items)","number"],["interstitial_every","Interstitial after every N videos","number","0 = never"],["interstitial_max_consecutive","Max consecutive interstitials","number"],["interstitial_repeat_minutes","Don't repeat an interstitial within (min)","number"],["lookahead_items","Items planned ahead","number"],["genre_weights","Genre weights","json",'This is what gives the channel its flavour. e.g. {"nu-metal": 1.5, "indie-rock": 0.5}; unlisted = 1, 0 = never on this channel'],["artist_weights","Artist weights","json",'e.g. {"Slipknot": 1.6}; unlisted = 1'],["year_weights","Year weights","json","First matching band wins"],["blocks","Themed blocks","json","days: 0 = Monday ... 6 = Sunday; set enabled to true"]]],
+ ["checks","Availability checks",[["enabled","Periodic checks","bool"],["interval_minutes","Run every (min)","number"],["batch_size","Videos per run","number"],["recheck_hours","Re-check each video every (h)","number"],["fail_threshold","Bench after N playback failures","number"],["backoff_minutes","Back-off after rate limit (min)","number"]]]];
+async function loadSettings(){let d;try{d=await api(cq("/api/settings"))}catch(e){CH="kerrang";d=await api(cq("/api/settings"))}
+  SETTINGS=d.settings;META=d.meta;fillSelects();drawChan();
+  $("#logo-h").textContent="Station logo: "+chName(CH);$("#logo-prev").src=logoSrc(CH)+"?"+Date.now();
+  $("#set-forms").innerHTML=FORMS.map(([sec,title,fields])=>`<div class="panel"><h2>${title} <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">&middot; ${META.per_channel_sections.includes(sec)?esc(chName(CH))+" only":"all channels"}</span></h2><div class="form">${fields.map(([k,l,t,h])=>{const v=SETTINGS[sec][k],id=`set-${sec}-${k}`;let inp;
+    if(Array.isArray(t))inp=`<select id="${id}">${t.map(o=>`<option ${o===v?"selected":""}>${o}</option>`).join("")}</select>`;
+    else if(t==="bool")inp=`<input type="checkbox" id="${id}" ${v?"checked":""} style="justify-self:start">`;
+    else if(t==="json")inp=`<textarea id="${id}">${esc(JSON.stringify(v,null,1))}</textarea>`;
+    else inp=`<input type="${t==="number"?"number":"text"}" step="any" id="${id}" value="${esc(v)}">`;
+    return `<label for="${id}">${l}</label>${inp}${h?`<div class="hint">${h}</div>`:""}`}).join("")}</div></div>`).join("")}
+$("#set-save").onclick=async()=>{const out={};
+  try{for(const [sec,,fields] of FORMS){out[sec]={};for(const [k,l,t] of fields){const el=$(`#set-${sec}-${k}`);
+    out[sec][k]=t==="bool"?el.checked:t==="number"?Number(el.value):t==="json"?JSON.parse(el.value):el.value}}}
+  catch(e){return toast("Invalid JSON in one of the settings fields: "+e.message,true)}
+  await api(cq("/api/settings"),{method:"PUT",json:out});toast("Settings saved");$("#set-forms").innerHTML="";loadSettings()};
+$("#logo-up").onclick=async()=>{const f=$("#logo-file").files[0];if(!f)return toast("Choose an image first",true);await api(cq("/api/logo"),{method:"POST",body:f});$("#logo-prev").src=logoSrc(CH)+"?"+Date.now();$("#hdr-logo").src=$("#logo-prev").src;toast("Logo updated for "+chName(CH))};
+$("#logo-reset").onclick=async()=>{await api(cq("/api/logo"),{method:"DELETE"});$("#logo-prev").src=logoSrc(CH)+"?"+Date.now();$("#hdr-logo").src=$("#logo-prev").src;toast("Default logo restored")};
+function fillSelects(){
+  const cats=META.categories.map(c=>`<option value="${c}">${catLabel(c)}</option>`).join("");
+  ["a-cat","p-cat","l-cat","s-cat"].forEach(id=>{const el=$("#"+id);if(!el.options.length)el.innerHTML=cats});
+  if(!$("#lo-cat").options.length){$("#lo-cat").innerHTML=cats;$("#lo-cat").value="ident"}
+  if($("#bulk-cat").options.length<2)$("#bulk-cat").insertAdjacentHTML("beforeend",cats);
+  if($("#f-category").options.length<3)$("#f-category").insertAdjacentHTML("beforeend",cats);
+  if($("#f-status").options.length<3)$("#f-status").insertAdjacentHTML("beforeend",META.statuses.map(s=>`<option value="${s}">${s.replace("_"," ")}</option>`).join(""));
+  const chans=META.channels.map(c=>`<option value="${c.slug}">${esc(c.name)} only</option>`).join("");
+  if($("#f-channel").options.length<2)$("#f-channel").insertAdjacentHTML("beforeend",META.channels.map(c=>`<option value="${c.slug}">Can air on ${esc(c.name)}</option>`).join(""));
+  if($("#bulk-chan").options.length<2)$("#bulk-chan").insertAdjacentHTML("beforeend",`<option value="all">All channels</option>`+chans);
+  const genres=[...new Set([...META.genres])].sort().map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join("");
+  ["a-genre","p-genre","l-genre","bulk-genre","f-genre"].forEach(id=>{const el=$("#"+id);if(el.options.length<2)el.insertAdjacentHTML("beforeend",genres)});
+}
+
+/* ---------- refresh loop ---------- */
+async function refresh(){try{await loadStatus();const a=active();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+(async()=>{try{await loadSettings()}catch(e){}show(location.hash.slice(1)||"dashboard");
+  setInterval(()=>{if(document.hidden)return;const a=active();loadStatus().catch(()=>{});if(a==="schedule")loadSchedule().catch(()=>{})},4000)})();
+</script>
+</body>
+</html>

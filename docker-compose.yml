@@ -1,0 +1,35 @@
+services:
+  kerrang:
+    build: .
+    image: kerrang-tv-00s:latest
+    container_name: kerrang-tv-00s
+    restart: unless-stopped
+    ports:
+      - "${KERRANG_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/London}
+      # URL that Dispatcharr / players use to reach this container. Leave empty to
+      # derive it from each request's Host header (fine for most setups).
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Optional password for the management UI and API (IPTV endpoints stay open).
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      YTDLP_AUTO_UPDATE: ${YTDLP_AUTO_UPDATE:-true}
+      # YTDLP_COOKIES: /data/cookies.txt     # only if YouTube asks this IP to sign in
+    volumes:
+      - kerrang-data:/data
+    stop_grace_period: 15s
+    # Keep a runaway encode from hurting other services on a small box. Each
+    # channel being watched costs roughly 0.6-0.75 of a core in overlay mode,
+    # so 3 leaves room for all three at once; idle channels cost nothing.
+    cpus: ${KERRANG_CPUS:-3}
+    mem_limit: ${KERRANG_MEM:-1g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kerrang-data:

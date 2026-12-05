@@ -1,0 +1,28 @@
+<!-- Subset of the XMLTV DTD covering every element this application emits.
+     Element/attribute definitions follow xmltv.dtd. -->
+<!ELEMENT tv (channel*, programme*)>
+<!ATTLIST tv date CDATA #IMPLIED
+             source-info-url CDATA #IMPLIED
+             source-info-name CDATA #IMPLIED
+             source-data-url CDATA #IMPLIED
+             generator-info-name CDATA #IMPLIED
+             generator-info-url CDATA #IMPLIED>
+<!ELEMENT channel (display-name+, icon*, url*)>
+<!ATTLIST channel id CDATA #REQUIRED>
+<!ELEMENT display-name (#PCDATA)>
+<!ATTLIST display-name lang CDATA #IMPLIED>
+<!ELEMENT url (#PCDATA)>
+<!ELEMENT icon EMPTY>
+<!ATTLIST icon src CDATA #REQUIRED width CDATA #IMPLIED height CDATA #IMPLIED>
+<!ELEMENT programme (title+, sub-title*, desc*, category*)>
+<!ATTLIST programme start CDATA #REQUIRED
+                    stop CDATA #IMPLIED
+                    channel CDATA #REQUIRED>
+<!ELEMENT title (#PCDATA)>
+<!ATTLIST title lang CDATA #IMPLIED>
+<!ELEMENT sub-title (#PCDATA)>
+<!ATTLIST sub-title lang CDATA #IMPLIED>
+<!ELEMENT desc (#PCDATA)>
+<!ATTLIST desc lang CDATA #IMPLIED>
+<!ELEMENT category (#PCDATA)>
+<!ATTLIST category lang CDATA #IMPLIED>

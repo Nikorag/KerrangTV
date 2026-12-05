@@ -1,0 +1,534 @@
+# Artist|Title|Year|Genre   (source list for tools/resolve_seed.py)
+Linkin Park|In the End|2001|nu-metal
+Linkin Park|Crawling|2001|nu-metal
+Linkin Park|One Step Closer|2000|nu-metal
+Linkin Park|Papercut|2001|nu-metal
+Linkin Park|Somewhere I Belong|2003|nu-metal
+Linkin Park|Faint|2003|nu-metal
+Linkin Park|Numb|2003|nu-metal
+Linkin Park|Breaking the Habit|2004|nu-metal
+Linkin Park|What I've Done|2007|alt-rock
+Linkin Park|Bleed It Out|2007|alt-rock
+Blink-182|All the Small Things|2000|pop-punk
+Blink-182|What's My Age Again?|1999|pop-punk
+Blink-182|The Rock Show|2001|pop-punk
+Blink-182|First Date|2001|pop-punk
+Blink-182|Feeling This|2003|pop-punk
+Blink-182|I Miss You|2004|pop-punk
+Blink-182|Always|2004|pop-punk
+Blink-182|Adam's Song|2000|pop-punk
+Sum 41|Fat Lip|2001|pop-punk
+Sum 41|In Too Deep|2001|pop-punk
+Sum 41|Still Waiting|2002|pop-punk
+Sum 41|The Hell Song|2003|pop-punk
+Sum 41|We're All to Blame|2004|pop-punk
+Sum 41|Pieces|2005|pop-punk
+Green Day|American Idiot|2004|pop-punk
+Green Day|Boulevard of Broken Dreams|2004|pop-punk
+Green Day|Holiday|2005|pop-punk
+Green Day|Wake Me Up When September Ends|2005|pop-punk
+Green Day|Jesus of Suburbia|2005|pop-punk
+Green Day|Minority|2000|pop-punk
+Green Day|Warning|2000|pop-punk
+Green Day|Know Your Enemy|2009|pop-punk
+Green Day|21 Guns|2009|pop-punk
+Evanescence|Bring Me to Life|2003|nu-metal
+Evanescence|Going Under|2003|nu-metal
+Evanescence|My Immortal|2003|alt-rock
+Evanescence|Everybody's Fool|2004|nu-metal
+Evanescence|Call Me When You're Sober|2006|alt-rock
+Limp Bizkit|Rollin' (Air Raid Vehicle)|2000|nu-metal
+Limp Bizkit|My Generation|2000|nu-metal
+Limp Bizkit|Take a Look Around|2000|nu-metal
+Limp Bizkit|My Way|2001|nu-metal
+Limp Bizkit|Break Stuff|2000|nu-metal
+Limp Bizkit|Eat You Alive|2003|nu-metal
+Limp Bizkit|Behind Blue Eyes|2003|nu-metal
+Korn|Freak on a Leash|1999|nu-metal
+Korn|Falling Away from Me|1999|nu-metal
+Korn|Here to Stay|2002|nu-metal
+Korn|Thoughtless|2002|nu-metal
+Korn|Did My Time|2003|nu-metal
+Korn|Twisted Transistor|2005|nu-metal
+Korn|Coming Undone|2006|nu-metal
+Slipknot|Wait and Bleed|2000|metal
+Slipknot|Spit It Out|2000|metal
+Slipknot|Left Behind|2001|metal
+Slipknot|My Plague|2002|metal
+Slipknot|Duality|2004|metal
+Slipknot|Vermilion|2004|metal
+Slipknot|Before I Forget|2005|metal
+Slipknot|Psychosocial|2008|metal
+Slipknot|Dead Memories|2008|metal
+Papa Roach|Last Resort|2000|nu-metal
+Papa Roach|Between Angels and Insects|2001|nu-metal
+Papa Roach|She Loves Me Not|2002|nu-metal
+Papa Roach|Getting Away with Murder|2004|alt-rock
+Papa Roach|Scars|2005|alt-rock
+Papa Roach|...To Be Loved|2006|alt-rock
+The Offspring|Original Prankster|2000|punk
+The Offspring|Want You Bad|2001|punk
+The Offspring|Hit That|2003|punk
+The Offspring|(Can't Get My) Head Around You|2004|punk
+The Offspring|Pretty Fly (For a White Guy)|1998|punk
+The Offspring|The Kids Aren't Alright|1999|punk
+The Offspring|You're Gonna Go Far, Kid|2008|punk
+My Chemical Romance|I'm Not Okay (I Promise)|2004|emo
+My Chemical Romance|Helena|2005|emo
+My Chemical Romance|The Ghost of You|2005|emo
+My Chemical Romance|Welcome to the Black Parade|2006|emo
+My Chemical Romance|Famous Last Words|2007|emo
+My Chemical Romance|Teenagers|2007|emo
+My Chemical Romance|I Don't Love You|2007|emo
+Good Charlotte|Lifestyles of the Rich & Famous|2002|pop-punk
+Good Charlotte|The Anthem|2003|pop-punk
+Good Charlotte|Girls & Boys|2003|pop-punk
+Good Charlotte|Predictable|2004|pop-punk
+Good Charlotte|I Just Wanna Live|2005|pop-punk
+Good Charlotte|The River|2007|pop-punk
+Good Charlotte|Dance Floor Anthem|2007|pop-punk
+Lostprophets|Last Train Home|2004|alt-rock
+Lostprophets|Burn Burn|2003|alt-rock
+Lostprophets|Rooftops (A Liberation Broadcast)|2006|alt-rock
+Lostprophets|Shinobi vs. Dragon Ninja|2001|alt-rock
+Funeral for a Friend|Juneau|2003|post-hardcore
+Funeral for a Friend|Escape Artists Never Die|2004|post-hardcore
+Funeral for a Friend|Streetcar|2005|post-hardcore
+Funeral for a Friend|Into Oblivion (Reunion)|2007|post-hardcore
+Funeral for a Friend|She Drove Me to Daytime Television|2003|post-hardcore
+Busted|Year 3000|2003|pop-punk
+Busted|What I Go to School For|2002|pop-punk
+Busted|Crashed the Wedding|2003|pop-punk
+Busted|Air Hostess|2004|pop-punk
+Feeder|Buck Rogers|2001|alt-rock
+Feeder|Just a Day|2001|alt-rock
+Feeder|Seven Days in the Sun|2001|alt-rock
+Feeder|Come Back Around|2002|alt-rock
+Feeder|Just the Way I'm Feeling|2003|alt-rock
+Feeder|Tumble and Fall|2005|alt-rock
+Muse|Plug In Baby|2001|alt-rock
+Muse|New Born|2001|alt-rock
+Muse|Hyper Music|2001|alt-rock
+Muse|Time Is Running Out|2003|alt-rock
+Muse|Hysteria|2003|alt-rock
+Muse|Stockholm Syndrome|2003|alt-rock
+Muse|Supermassive Black Hole|2006|alt-rock
+Muse|Starlight|2006|alt-rock
+Muse|Knights of Cydonia|2006|alt-rock
+Muse|Uprising|2009|alt-rock
+Foo Fighters|Learn to Fly|1999|alt-rock
+Foo Fighters|Breakout|2000|alt-rock
+Foo Fighters|All My Life|2002|alt-rock
+Foo Fighters|Times Like These|2003|alt-rock
+Foo Fighters|Low|2003|alt-rock
+Foo Fighters|Best of You|2005|alt-rock
+Foo Fighters|DOA|2005|alt-rock
+Foo Fighters|The Pretender|2007|alt-rock
+Foo Fighters|Long Road to Ruin|2007|alt-rock
+Queens of the Stone Age|No One Knows|2002|alt-rock
+Queens of the Stone Age|Go with the Flow|2003|alt-rock
+Queens of the Stone Age|The Lost Art of Keeping a Secret|2000|alt-rock
+Queens of the Stone Age|Little Sister|2005|alt-rock
+Queens of the Stone Age|3's & 7's|2007|alt-rock
+Queens of the Stone Age|Sick, Sick, Sick|2007|alt-rock
+System of a Down|Chop Suey!|2001|metal
+System of a Down|Toxicity|2002|metal
+System of a Down|Aerials|2002|metal
+System of a Down|B.Y.O.B.|2005|metal
+System of a Down|Question!|2005|metal
+System of a Down|Hypnotize|2005|metal
+System of a Down|Lonely Day|2006|metal
+Nickelback|How You Remind Me|2001|rock
+Nickelback|Too Bad|2002|rock
+Nickelback|Someday|2003|rock
+Nickelback|Figured You Out|2004|rock
+Nickelback|Photograph|2005|rock
+Nickelback|Rockstar|2007|rock
+Marilyn Manson|Disposable Teens|2000|industrial
+Marilyn Manson|The Fight Song|2001|industrial
+Marilyn Manson|Tainted Love|2002|industrial
+Marilyn Manson|mOBSCENE|2003|industrial
+Marilyn Manson|This Is the New Shit|2003|industrial
+Marilyn Manson|Personal Jesus|2004|industrial
+Disturbed|Down with the Sickness|2000|nu-metal
+Disturbed|Stupify|2000|nu-metal
+Disturbed|Prayer|2002|nu-metal
+Disturbed|Stricken|2005|nu-metal
+Disturbed|Inside the Fire|2008|nu-metal
+Deftones|Change (In the House of Flies)|2000|nu-metal
+Deftones|Back to School (Mini Maggit)|2001|nu-metal
+Deftones|Minerva|2003|nu-metal
+Deftones|Hole in the Earth|2006|nu-metal
+Rammstein|Sonne|2001|industrial
+Rammstein|Ich Will|2001|industrial
+Rammstein|Feuer frei!|2002|industrial
+Rammstein|Mein Teil|2004|industrial
+Rammstein|Amerika|2004|industrial
+Rammstein|Keine Lust|2005|industrial
+The Rasmus|In the Shadows|2003|alt-rock
+The Rasmus|First Day of My Life|2003|alt-rock
+HIM|Join Me in Death|2000|alt-rock
+HIM|Buried Alive by Love|2003|alt-rock
+HIM|The Funeral of Hearts|2003|alt-rock
+HIM|Wings of a Butterfly|2005|alt-rock
+P.O.D.|Alive|2001|nu-metal
+P.O.D.|Youth of the Nation|2002|nu-metal
+P.O.D.|Boom|2002|nu-metal
+Puddle of Mudd|Control|2001|rock
+Puddle of Mudd|Blurry|2002|rock
+Puddle of Mudd|She Hates Me|2002|rock
+Staind|It's Been Awhile|2001|rock
+Staind|Outside|2001|rock
+Incubus|Drive|2000|alt-rock
+Incubus|Pardon Me|2000|alt-rock
+Incubus|Wish You Were Here|2001|alt-rock
+Incubus|Megalomaniac|2004|alt-rock
+Incubus|Anna Molly|2006|alt-rock
+Alien Ant Farm|Smooth Criminal|2001|nu-metal
+Alien Ant Farm|Movies|2001|nu-metal
+Wheatus|Teenage Dirtbag|2000|pop-punk
+Bowling for Soup|Girl All the Bad Guys Want|2002|pop-punk
+Bowling for Soup|1985|2004|pop-punk
+Bowling for Soup|High School Never Ends|2006|pop-punk
+Jimmy Eat World|The Middle|2001|emo
+Jimmy Eat World|Sweetness|2002|emo
+Jimmy Eat World|Bleed American|2001|emo
+Jimmy Eat World|Pain|2004|emo
+Simple Plan|I'd Do Anything|2002|pop-punk
+Simple Plan|Addicted|2003|pop-punk
+Simple Plan|Perfect|2003|pop-punk
+Simple Plan|Welcome to My Life|2004|pop-punk
+Simple Plan|Shut Up!|2005|pop-punk
+New Found Glory|My Friends Over You|2002|pop-punk
+New Found Glory|Hit or Miss|2001|pop-punk
+New Found Glory|All Downhill from Here|2004|pop-punk
+Fall Out Boy|Sugar, We're Goin Down|2005|emo
+Fall Out Boy|Dance, Dance|2005|emo
+Fall Out Boy|This Ain't a Scene, It's an Arms Race|2007|emo
+Fall Out Boy|Thnks fr th Mmrs|2007|emo
+Fall Out Boy|I Don't Care|2008|emo
+Panic! at the Disco|I Write Sins Not Tragedies|2006|emo
+Panic! at the Disco|But It's Better If You Do|2006|emo
+Panic! at the Disco|Nine in the Afternoon|2008|emo
+Paramore|Misery Business|2007|emo
+Paramore|crushcrushcrush|2007|emo
+Paramore|That's What You Get|2008|emo
+Paramore|Decode|2008|emo
+Paramore|Ignorance|2009|emo
+The Used|The Taste of Ink|2002|post-hardcore
+The Used|Buried Myself Alive|2003|post-hardcore
+The Used|All That I've Got|2004|post-hardcore
+The Used|The Bird and the Worm|2007|post-hardcore
+Taking Back Sunday|Cute Without the 'E' (Cut from the Team)|2002|emo
+Taking Back Sunday|A Decade Under the Influence|2004|emo
+Taking Back Sunday|MakeDamnSure|2006|emo
+AFI|Girl's Not Grey|2003|punk
+AFI|Miss Murder|2006|punk
+AFI|Love Like Winter|2006|punk
+Rise Against|Swing Life Away|2005|punk
+Rise Against|Ready to Fall|2006|punk
+Rise Against|Prayer of the Refugee|2006|punk
+Rise Against|Re-Education (Through Labor)|2008|punk
+Avenged Sevenfold|Bat Country|2005|metal
+Avenged Sevenfold|Beast and the Harlot|2006|metal
+Avenged Sevenfold|Almost Easy|2007|metal
+Avenged Sevenfold|Afterlife|2008|metal
+Bullet for My Valentine|All These Things I Hate (Revolve Around Me)|2006|metalcore
+Bullet for My Valentine|Tears Don't Fall|2006|metalcore
+Bullet for My Valentine|4 Words (To Choke Upon)|2005|metalcore
+Bullet for My Valentine|Scream Aim Fire|2008|metalcore
+Bullet for My Valentine|Hearts Burst into Fire|2008|metalcore
+Trivium|Pull Harder on the Strings of Your Martyr|2005|metalcore
+Trivium|Dying in Your Arms|2005|metalcore
+Trivium|Anthem (We Are the Fire)|2006|metalcore
+Killswitch Engage|My Last Serenade|2002|metalcore
+Killswitch Engage|The End of Heartache|2004|metalcore
+Killswitch Engage|My Curse|2006|metalcore
+Killswitch Engage|Holy Diver|2007|metalcore
+Bring Me the Horizon|Pray for Plagues|2007|metalcore
+Bring Me the Horizon|Chelsea Smile|2008|metalcore
+Bring Me the Horizon|Diamonds Aren't Forever|2008|metalcore
+Enter Shikari|Sorry You're Not a Winner|2006|post-hardcore
+Enter Shikari|Anything Can Happen in the Next Half Hour|2007|post-hardcore
+Enter Shikari|Juggernauts|2009|post-hardcore
+Biffy Clyro|Saturday Superhouse|2007|alt-rock
+Biffy Clyro|Living Is a Problem Because Everything Dies|2007|alt-rock
+Biffy Clyro|Mountains|2008|alt-rock
+Biffy Clyro|That Golden Rule|2009|alt-rock
+Biffy Clyro|The Captain|2009|alt-rock
+The Darkness|I Believe in a Thing Called Love|2003|hard-rock
+The Darkness|Growing on Me|2003|hard-rock
+The Darkness|Love Is Only a Feeling|2004|hard-rock
+The Darkness|One Way Ticket|2005|hard-rock
+Hundred Reasons|If I Could|2002|post-hardcore
+Hundred Reasons|Silver|2002|post-hardcore
+Hell Is for Heroes|I Can Climb Mountains|2002|post-hardcore
+Hell Is for Heroes|You Drove Me to It|2003|post-hardcore
+InMe|Underdose|2002|alt-rock
+InMe|Faster the Chase|2005|alt-rock
+A|Nothing|2002|alt-rock
+A|Starbucks|2002|alt-rock
+Reuben|Freddy Kreuger|2004|post-hardcore
+Kids in Glass Houses|Give Me What I Want|2008|pop-punk
+You Me at Six|Save It for the Bedroom|2008|pop-punk
+You Me at Six|Finders Keepers|2009|pop-punk
+The Blackout|Children of the Night|2009|post-hardcore
+Fightstar|Paint Your Target|2005|post-hardcore
+Fightstar|Grand Unification Pt. 1|2005|post-hardcore
+Fightstar|Deathcar|2007|post-hardcore
+Skindred|Nobody|2005|nu-metal
+Skindred|Pressure|2006|nu-metal
+Pendulum|Propane Nightmares|2008|alt-rock
+The Prodigy|Omen|2009|alt-rock
+McFly|Five Colours in Her Hair|2004|pop-punk
+Son of Dork|Ticket Outta Loserville|2005|pop-punk
+The All-American Rejects|Swing, Swing|2003|pop-punk
+The All-American Rejects|Dirty Little Secret|2005|pop-punk
+The All-American Rejects|Move Along|2006|pop-punk
+The All-American Rejects|Gives You Hell|2008|pop-punk
+Yellowcard|Ocean Avenue|2004|pop-punk
+Yellowcard|Only One|2005|pop-punk
+Story of the Year|Until the Day I Die|2003|post-hardcore
+Story of the Year|Anthem of Our Dying Day|2004|post-hardcore
+Hoobastank|Crawling in the Dark|2002|alt-rock
+Hoobastank|The Reason|2004|alt-rock
+Three Days Grace|I Hate Everything About You|2003|alt-rock
+Three Days Grace|Animal I Have Become|2006|alt-rock
+Three Days Grace|Pain|2006|alt-rock
+Breaking Benjamin|So Cold|2004|alt-rock
+Breaking Benjamin|The Diary of Jane|2006|alt-rock
+Seether|Broken|2004|rock
+Seether|Fake It|2007|rock
+Audioslave|Cochise|2002|hard-rock
+Audioslave|Like a Stone|2003|hard-rock
+Audioslave|Show Me How to Live|2003|hard-rock
+Audioslave|Be Yourself|2005|hard-rock
+Velvet Revolver|Slither|2004|hard-rock
+Velvet Revolver|Fall to Pieces|2004|hard-rock
+Rage Against the Machine|Sleep Now in the Fire|2000|alt-rock
+Rage Against the Machine|Testify|2000|alt-rock
+Rage Against the Machine|Renegades of Funk|2001|alt-rock
+Red Hot Chili Peppers|Californication|2000|alt-rock
+Red Hot Chili Peppers|Otherside|2000|alt-rock
+Red Hot Chili Peppers|By the Way|2002|alt-rock
+Red Hot Chili Peppers|Can't Stop|2003|alt-rock
+Red Hot Chili Peppers|Dani California|2006|alt-rock
+A Perfect Circle|Judith|2000|alt-rock
+A Perfect Circle|Weak and Powerless|2003|alt-rock
+Tool|Schism|2001|metal
+Mudvayne|Dig|2000|nu-metal
+Mudvayne|Happy?|2005|nu-metal
+Static-X|Push It|1999|industrial
+Static-X|The Only|2003|industrial
+Drowning Pool|Bodies|2001|nu-metal
+Crazy Town|Butterfly|2000|nu-metal
+Spineshank|New Disease|2000|nu-metal
+Ill Niño|How Can I Live|2003|nu-metal
+Soil|Halo|2001|nu-metal
+Saliva|Click Click Boom|2001|nu-metal
+Saliva|Always|2002|nu-metal
+Trapt|Headstrong|2002|nu-metal
+Chevelle|The Red|2002|alt-rock
+Godsmack|I Stand Alone|2002|hard-rock
+Godsmack|Awake|2000|hard-rock
+Cold|Stupid Girl|2003|alt-rock
+Finch|What It Is to Burn|2003|post-hardcore
+Finch|Letters to You|2002|post-hardcore
+Thursday|Understanding in a Car Crash|2002|post-hardcore
+Thrice|All That's Left|2003|post-hardcore
+Alexisonfire|This Could Be Anywhere in the World|2006|post-hardcore
+Atreyu|Right Side of the Bed|2004|metalcore
+Atreyu|Ex's and Oh's|2006|metalcore
+As I Lay Dying|The Sound of Truth|2007|metalcore
+Lamb of God|Laid to Rest|2004|metal
+Lamb of God|Redneck|2006|metal
+Machine Head|Davidian|1994|metal
+Machine Head|Imperium|2004|metal
+Machine Head|Halo|2007|metal
+Pantera|Revolution Is My Name|2000|metal
+Metallica|I Disappear|2000|metal
+Metallica|St. Anger|2003|metal
+Metallica|The Day That Never Comes|2008|metal
+Metallica|All Nightmare Long|2008|metal
+Iron Maiden|The Wicker Man|2000|metal
+Iron Maiden|Rainmaker|2003|metal
+Iron Maiden|Wildest Dreams|2003|metal
+Motörhead|Ace of Spades|1980|metal
+DragonForce|Through the Fire and Flames|2006|metal
+Children of Bodom|Are You Dead Yet?|2005|metal
+In Flames|Take This Life|2006|metal
+In Flames|Cloud Connected|2002|metal
+Mastodon|Blood and Thunder|2004|metal
+Cradle of Filth|Nymphetamine Fix|2004|metal
+Stone Sour|Bother|2002|alt-rock
+Stone Sour|Through Glass|2006|alt-rock
+Stone Sour|30/30-150|2006|alt-rock
+Murderdolls|Dead in Hollywood|2002|punk
+Wednesday 13|I Walked with a Zombie|2005|punk
+Andrew W.K.|Party Hard|2001|hard-rock
+The Hives|Hate to Say I Told You So|2000|indie-rock
+The Hives|Main Offender|2001|indie-rock
+The Hives|Walk Idiot Walk|2004|indie-rock
+The Hives|Tick Tick Boom|2007|indie-rock
+The Vines|Get Free|2002|indie-rock
+The White Stripes|Fell in Love with a Girl|2002|indie-rock
+The White Stripes|Seven Nation Army|2003|indie-rock
+The White Stripes|Icky Thump|2007|indie-rock
+The Strokes|Last Nite|2001|indie-rock
+The Strokes|Reptilia|2004|indie-rock
+Jet|Are You Gonna Be My Girl|2003|indie-rock
+The Datsuns|In Love|2002|indie-rock
+The Distillers|City of Angels|2002|punk
+The Distillers|Drain the Blood|2003|punk
+Rancid|Fall Back Down|2003|punk
+NOFX|Franco Un-American|2003|punk
+Bad Religion|Sorrow|2002|punk
+Alkaline Trio|Stupid Kid|2001|punk
+Alkaline Trio|Private Eye|2001|punk
+Alkaline Trio|We've Had Enough|2003|punk
+Alkaline Trio|Time to Waste|2005|punk
+Less Than Jake|She's Gonna Break Soon|2003|punk
+Less Than Jake|The Science of Selling Yourself Short|2003|punk
+Reel Big Fish|Where Have You Been?|2002|punk
+Zebrahead|Playmate of the Year|2000|pop-punk
+Lit|My Own Worst Enemy|1999|pop-punk
+American Hi-Fi|Flavor of the Weak|2001|pop-punk
+Sugarcult|Bouncing Off the Walls|2001|pop-punk
+Sugarcult|Memory|2004|pop-punk
+The Ataris|The Boys of Summer|2003|pop-punk
+MxPx|Responsibility|2000|pop-punk
+Goldfinger|99 Red Balloons|2000|pop-punk
+Goldfinger|Open Your Eyes|2002|pop-punk
+Box Car Racer|I Feel So|2002|pop-punk
+Box Car Racer|There Is|2003|pop-punk
++44|When Your Heart Stops Beating|2006|pop-punk
+Angels & Airwaves|The Adventure|2006|alt-rock
+Avril Lavigne|Complicated|2002|pop-punk
+Avril Lavigne|Sk8er Boi|2002|pop-punk
+Avril Lavigne|My Happy Ending|2004|pop-punk
+Avril Lavigne|Girlfriend|2007|pop-punk
+The Killers|Mr. Brightside|2004|indie-rock
+The Killers|Somebody Told Me|2004|indie-rock
+The Killers|When You Were Young|2006|indie-rock
+Kings of Leon|Molly's Chambers|2003|indie-rock
+Kings of Leon|Sex on Fire|2008|indie-rock
+Franz Ferdinand|Take Me Out|2004|indie-rock
+Kaiser Chiefs|I Predict a Riot|2004|indie-rock
+Arctic Monkeys|I Bet You Look Good on the Dancefloor|2005|indie-rock
+Bloc Party|Banquet|2005|indie-rock
+Ash|Burn Baby Burn|2001|alt-rock
+Ash|Shining Light|2001|alt-rock
+Ash|Orpheus|2004|alt-rock
+Idlewild|You Held the World in Your Arms|2002|alt-rock
+Idlewild|American English|2002|alt-rock
+Placebo|The Bitter End|2003|alt-rock
+Placebo|Every You Every Me|1999|alt-rock
+Placebo|Special K|2001|alt-rock
+Placebo|Song to Say Goodbye|2006|alt-rock
+Manic Street Preachers|Found That Soul|2001|alt-rock
+Stereophonics|Dakota|2005|alt-rock
+Stereophonics|Mr. Writer|2001|alt-rock
+Therapy?|Screamager|1993|alt-rock
+Terrorvision|D'Ya Wanna Go Faster?|2001|alt-rock
+3 Doors Down|Kryptonite|2000|rock
+3 Doors Down|When I'm Gone|2002|rock
+Creed|With Arms Wide Open|2000|rock
+Creed|My Sacrifice|2001|rock
+Alter Bridge|Open Your Eyes|2004|hard-rock
+Alter Bridge|Rise Today|2007|hard-rock
+Shinedown|45|2003|hard-rock
+Lifehouse|Hanging by a Moment|2001|rock
+The Calling|Wherever You Will Go|2001|rock
+Hinder|Lips of an Angel|2006|rock
+Buckcherry|Crazy Bitch|2006|hard-rock
+Wolfmother|Woman|2005|hard-rock
+Wolfmother|Joker & the Thief|2006|hard-rock
+Billy Talent|Try Honesty|2003|punk
+Billy Talent|Red Flag|2006|punk
+Billy Talent|Fallen Leaves|2006|punk
+Billy Talent|Devil in a Midnight Mass|2006|punk
+Thirty Seconds to Mars|The Kill (Bury Me)|2006|alt-rock
+Thirty Seconds to Mars|From Yesterday|2006|alt-rock
+Thirty Seconds to Mars|Attack|2005|alt-rock
+Thirty Seconds to Mars|Kings and Queens|2009|alt-rock
+Lacuna Coil|Heaven's a Lie|2002|metal
+Lacuna Coil|Our Truth|2006|metal
+Within Temptation|Ice Queen|2001|metal
+Within Temptation|Stand My Ground|2004|metal
+Nightwish|Nemo|2004|metal
+Nightwish|Wish I Had an Angel|2004|metal
+Flyleaf|I'm So Sick|2006|alt-rock
+Kittie|Brackish|2000|nu-metal
+Guano Apes|Open Your Eyes|1997|alt-rock
+Sevendust|Praise|2001|nu-metal
+Adema|Giving In|2001|nu-metal
+Taproot|Poem|2002|nu-metal
+(hed) p.e.|Bartender|2000|nu-metal
+Powerman 5000|When Worlds Collide|1999|industrial
+Rob Zombie|Dragula|1998|industrial
+Rob Zombie|Feel So Numb|2001|industrial
+Nine Inch Nails|The Hand That Feeds|2005|industrial
+Nine Inch Nails|Only|2005|industrial
+Orgy|Blue Monday|1998|industrial
+Fear Factory|Linchpin|2001|industrial
+Sepultura|Roots Bloody Roots|1996|metal
+Soulfly|Back to the Primitive|2000|metal
+Ozzy Osbourne|Dreamer|2001|hard-rock
+Ozzy Osbourne|Gets Me Through|2001|hard-rock
+AC/DC|Stiff Upper Lip|2000|hard-rock
+AC/DC|Rock 'n' Roll Train|2008|hard-rock
+Guns N' Roses|Welcome to the Jungle|1987|hard-rock
+Nirvana|Smells Like Teen Spirit|1991|alt-rock
+Nirvana|You Know You're Right|2002|alt-rock
+Pearl Jam|I Am Mine|2002|alt-rock
+Weezer|Hash Pipe|2001|alt-rock
+Weezer|Island in the Sun|2001|alt-rock
+Weezer|Beverly Hills|2005|alt-rock
+Weezer|Pork and Beans|2008|alt-rock
+Tenacious D|Tribute|2002|hard-rock
+Tenacious D|Wonderboy|2002|hard-rock
+Electric Six|Danger! High Voltage|2003|indie-rock
+Electric Six|Gay Bar|2003|indie-rock
+Bloodhound Gang|The Bad Touch|2000|alt-rock
+Bloodhound Gang|The Ballad of Chasey Lain|2000|alt-rock
+Bloodhound Gang|Foxtrot Uniform Charlie Kilo|2005|alt-rock
+Gorillaz|Clint Eastwood|2001|alt-rock
+Gorillaz|Feel Good Inc.|2005|alt-rock
+The Bravery|An Honest Mistake|2005|indie-rock
+Hard-Fi|Hard to Beat|2005|indie-rock
+The Subways|Rock & Roll Queen|2005|indie-rock
+The Automatic|Monster|2006|indie-rock
+Gallows|Abandon Ship|2007|punk
+Gallows|In the Belly of a Shark|2007|punk
+The Academy Is...|About a Girl|2008|pop-punk
+Cobra Starship|Snakes on a Plane (Bring It)|2006|pop-punk
+Gym Class Heroes|Cupid's Chokehold|2006|pop-punk
+Plain White T's|Hey There Delilah|2006|pop-punk
+Boys Like Girls|The Great Escape|2007|pop-punk
+All Time Low|Dear Maria, Count Me In|2008|pop-punk
+All Time Low|Weightless|2009|pop-punk
+Motion City Soundtrack|Everything Is Alright|2005|pop-punk
+Motion City Soundtrack|The Future Freaks Me Out|2003|pop-punk
+Hawthorne Heights|Ohio Is for Lovers|2004|emo
+Dashboard Confessional|Screaming Infidelities|2002|emo
+Dashboard Confessional|Vindicated|2004|emo
+Brand New|The Quiet Things That No One Ever Knows|2003|emo
+Brand New|Sic Transit Gloria... Glory Fades|2004|emo
+Saves the Day|At Your Funeral|2001|emo
+The Get Up Kids|Action & Action|2000|emo
+Something Corporate|If You C Jordan|2002|pop-punk
+Aiden|The Last Sunrise|2005|post-hardcore
+From First to Last|Ride the Wings of Pestilence|2004|post-hardcore
+Underoath|Writing on the Walls|2006|post-hardcore
+Silverstein|Smile in Your Sleep|2005|post-hardcore
+Senses Fail|Buried a Lie|2004|post-hardcore
+Escape the Fate|Situations|2007|post-hardcore
+Madina Lake|House of Cards|2007|post-hardcore
+Madina Lake|Here I Stand|2007|post-hardcore
+Coheed and Cambria|A Favor House Atlantic|2004|post-hardcore
+Coheed and Cambria|Welcome Home|2005|post-hardcore
+At the Drive-In|One Armed Scissor|2000|post-hardcore
+The Mars Volta|Inertiatic ESP|2003|post-hardcore
+Glassjaw|Cosmopolitan Bloodloss|2002|post-hardcore
+Poison the Well|Botchla|2002|post-hardcore
+Refused|New Noise|1998|post-hardcore

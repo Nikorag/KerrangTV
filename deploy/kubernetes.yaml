@@ -1,0 +1,65 @@
+# Minimal Kubernetes deployment. Single replica by design: the channel's state
+# lives in one SQLite file on the PVC (use the Recreate strategy, not rolling).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kerrang-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kerrang-tv-00s
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: kerrang-tv-00s}
+  template:
+    metadata:
+      labels: {app: kerrang-tv-00s}
+    spec:
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: kerrang
+          image: kerrang-tv-00s:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - {name: TZ, value: Europe/London}
+            - {name: PUBLIC_URL, value: "http://kerrang-tv-00s:8080"}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "3", memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kerrang-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kerrang-tv-00s
+spec:
+  selector: {app: kerrang-tv-00s}
+  ports:
+    - port: 8080
+      targetPort: 8080

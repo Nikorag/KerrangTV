@@ -1,0 +1,275 @@
+"""Runtime settings, persisted in SQLite and editable from the UI."""
+from __future__ import annotations
+
+import copy
+import json
+from typing import Any
+
+DEFAULTS: dict[str, Any] = {
+    "channel": {
+        "name": "Kerrang! TV 00s",
+        "id": "kerrang00s.tv",
+        "number": 400,
+        "group": "Music",
+        "logo_url": "",                 # empty = the channel's own logo served by this app
+        "logo_scale": 1.3,              # this channel's logo size relative to stream.logo_width_pct
+        "epg_title": "Non Stop Kerrang TV",
+        "epg_description": "Back-to-back rock, metal, punk and emo videos from the 2000s.",
+        "epg_block_minutes": 60,
+        "epg_hours": 48,
+        "language": "en",
+    },
+    "stream": {
+        "mode": "overlay",              # overlay = SD encode + logo ; copy = remux only, no logo
+        "width": 854,
+        "height": 480,
+        "fps": 25,
+        "video_bitrate_k": 1400,
+        "audio_bitrate_k": 128,
+        "preset": "superfast",          # x264 preset: the main CPU/quality dial
+        "encoder": "libx264",           # libx264 | h264_vaapi | h264_qsv | h264_nvenc (optional GPU assist)
+        "vaapi_device": "/dev/dri/renderD128",
+        "source_max_height": 480,
+        "logo_enabled": True,
+        "logo_width_pct": 13.0,         # logo width as % of frame width
+        "logo_margin_x": 28,            # px from right edge
+        "logo_margin_y": 22,            # px from top edge
+        "logo_opacity": 0.85,
+        "caption_enabled": True,        # artist / title strap at the start of each music video
+        "caption_start": 5,             # seconds into the video
+        "caption_seconds": 8,           # how long it stays up
+        "caption_margin_x": 36,         # px from left edge
+        "caption_margin_y": 44,         # px from bottom edge
+        "caption_font": "",             # path to a .ttf/.otf; empty = bundled DejaVu Sans Bold
+        "idle_timeout": 20,             # seconds to keep encoding after the last viewer leaves
+        "max_clients": 20,
+        "stall_timeout": 25,            # seconds without output before ffmpeg is restarted
+    },
+    "schedule": {
+        "timezone": "Europe/London",
+        "repeat_minutes": 240,          # a video is not repeated within this window
+        "artist_gap": 6,                # same artist not within the previous N items
+        "interstitial_every": 3,        # one interstitial after every N music videos (0 = off)
+        "interstitial_max_consecutive": 1,
+        "interstitial_repeat_minutes": 20,
+        "genre_weights": {},            # genre -> multiplier (missing = 1.0)
+        "artist_weights": {},           # artist -> multiplier (missing = 1.0), case-insensitive
+        "year_weights": [
+            {"from": 0, "to": 1999, "weight": 0.5},
+            {"from": 2000, "to": 2009, "weight": 1.0},
+            {"from": 2010, "to": 9999, "weight": 0.3},
+        ],
+        "lookahead_items": 20,
+        "blocks": [
+            {"name": "Nu-Metal Hour", "enabled": False, "days": [4], "start": "21:00", "end": "22:00",
+             "genres": ["nu-metal"], "artists": [], "year_from": 0, "year_to": 0},
+            {"name": "Pop-Punk Breakfast", "enabled": False, "days": [5, 6], "start": "08:00", "end": "10:00",
+             "genres": ["pop-punk", "emo"], "artists": [], "year_from": 0, "year_to": 0},
+            {"name": "Headbangers After Dark", "enabled": False, "days": [0, 1, 2, 3, 4, 5, 6], "start": "23:00",
+             "end": "01:00", "genres": ["metal", "metalcore", "industrial"], "artists": [], "year_from": 0, "year_to": 0},
+        ],
+    },
+    "checks": {
+        "enabled": True,
+        "interval_minutes": 10,         # how often a batch runs
+        "batch_size": 6,                # items per batch (kept small to be gentle on YouTube)
+        "recheck_hours": 72,            # each item is rechecked about this often
+        "fail_threshold": 3,            # consecutive playback failures before an item is benched
+        "backoff_minutes": 45,          # pause checks after YouTube rate limiting
+    },
+}
+
+CATEGORIES = ["music_video", "ident", "bumper", "interstitial", "promo", "other"]
+INTERSTITIAL_CATEGORIES = ["ident", "bumper", "interstitial", "promo"]
+STATUSES = ["ok", "unchecked", "unavailable", "private", "deleted", "age_restricted", "geo_blocked", "error"]
+PLAYABLE_STATUSES = ("ok", "unchecked")
+GENRES = ["alt-rock", "nu-metal", "pop-punk", "emo", "punk", "ska-punk", "metal", "metalcore", "post-hardcore",
+          "hard-rock", "rock", "indie-rock", "industrial"]
+
+# The channels this instance serves. They share one library, the stream and
+# check settings; each has its own identity, logo, schedule rules and timeline.
+# The first is the primary: its settings live under the plain section names and
+# it keeps the original /stream.ts and /logo.png URLs.
+CHANNELS: list[dict[str, Any]] = [
+    {"slug": "kerrang", "channel": {}, "schedule": {}},
+    {"slug": "scuzz",
+     "channel": {"name": "Scuzz 00s", "id": "scuzz00s.tv", "number": 401, "logo_scale": 1.15,
+                 "epg_title": "Non Stop Scuzz",
+                 "epg_description": "Back-to-back metal, metalcore, nu-metal and heavy rock videos from the 2000s."},
+     "schedule": {
+         "interstitial_every": 5,
+         "genre_weights": {"metal": 3.0, "metalcore": 3.0, "nu-metal": 2.2, "industrial": 2.0, "post-hardcore": 1.4,
+                           "hard-rock": 1.0, "alt-rock": 0.4, "emo": 0.3, "punk": 0.2, "rock": 0.3,
+                           "pop-punk": 0.1, "ska-punk": 0.0, "indie-rock": 0.0},
+         "artist_weights": {"Slipknot": 1.6, "Bring Me the Horizon": 1.6, "Bullet for My Valentine": 1.6},
+         "year_weights": [{"from": 0, "to": 1994, "weight": 0.4}, {"from": 1995, "to": 2010, "weight": 1.0},
+                          {"from": 2011, "to": 9999, "weight": 0.3}],
+         "blocks": []}},
+    {"slug": "prock",
+     "channel": {"name": "P-Rock 00s", "id": "prock00s.tv", "number": 402, "logo_scale": 0.9,
+                 "epg_title": "Non Stop P-Rock",
+                 "epg_description": "Back-to-back punk, skate punk, ska punk and pop-punk videos."},
+     "schedule": {
+         "interstitial_every": 5,
+         "genre_weights": {"punk": 4.0, "ska-punk": 3.0, "pop-punk": 1.6, "emo": 0.6, "post-hardcore": 0.6,
+                           "alt-rock": 0.15, "indie-rock": 0.1, "rock": 0.05, "hard-rock": 0.0, "nu-metal": 0.0,
+                           "metal": 0.0, "metalcore": 0.0, "industrial": 0.0},
+         "artist_weights": {"NOFX": 1.6, "The Bouncing Souls": 1.6, "Hot Water Music": 1.6},
+         "year_weights": [{"from": 0, "to": 1989, "weight": 0.4}, {"from": 1990, "to": 2010, "weight": 1.0},
+                          {"from": 2011, "to": 9999, "weight": 0.3}],
+         "blocks": []}},
+]
+PRIMARY = CHANNELS[0]["slug"]
+CHANNEL_SECTIONS = ("channel", "schedule")     # per channel; "stream" and "checks" are shared
+
+
+WHOLE_KEYS = ("genre_weights", "artist_weights")    # name -> weight maps are replaced, not merged, so entries can be removed
+
+
+def _merge(base: Any, over: Any) -> Any:
+    if isinstance(base, dict) and isinstance(over, dict):
+        out = dict(base)
+        for k, v in over.items():
+            out[k] = _merge(base[k], v) if k in base and k not in WHOLE_KEYS else v
+        return out
+    return over
+
+
+class Settings:
+    def __init__(self, db) -> None:
+        self.db = db
+        self._cache: dict[str, Any] | None = None
+        self.gen = 0                    # bumped on every change; lets channel views cache
+
+    def stored(self, key: str) -> Any:
+        row = self.db.one("SELECT value FROM settings WHERE key=?", (key,))
+        try:
+            return json.loads(row["value"]) if row else None
+        except ValueError:
+            return None
+
+    def all(self) -> dict[str, Any]:
+        if self._cache is None:
+            stored = {}
+            for row in self.db.q("SELECT key, value FROM settings"):
+                try:
+                    stored[row["key"]] = json.loads(row["value"])
+                except ValueError:
+                    continue
+            self._cache = _merge(copy.deepcopy(DEFAULTS), {k: v for k, v in stored.items() if k in DEFAULTS})
+        return self._cache
+
+    def __getitem__(self, section: str) -> dict[str, Any]:
+        return self.all()[section]
+
+    def update(self, patch: dict[str, Any]) -> dict[str, Any]:
+        validate(patch)
+        cur = self.all()
+        for section, val in patch.items():
+            if section not in DEFAULTS:
+                continue
+            merged = _merge(cur[section], val)
+            self.db.x("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      (section, json.dumps(merged)))
+        self._cache = None
+        self.gen += 1
+        return self.all()
+
+
+class ChannelSettings:
+    """One channel's view of the settings: shared "stream"/"checks" plus its own
+    "channel"/"schedule" (defaults <- channel preset <- what the user saved).
+    Quacks like Settings, so the scheduler and broadcaster don't care."""
+
+    def __init__(self, base: Settings, preset: dict[str, Any]) -> None:
+        self.base, self.preset, self.slug = base, preset, preset["slug"]
+        self.primary = self.slug == PRIMARY
+        self._cache: dict[str, Any] | None = None
+        self._gen = -1
+
+    def all(self) -> dict[str, Any]:
+        if self._cache is None or self._gen != self.base.gen:
+            shared = self.base.all()
+            if self.primary:
+                out = dict(shared)
+            else:
+                out = {k: v for k, v in shared.items() if k not in CHANNEL_SECTIONS}
+                for sec in CHANNEL_SECTIONS:
+                    merged = _merge(copy.deepcopy(DEFAULTS[sec]), copy.deepcopy(self.preset.get(sec) or {}))
+                    saved = self.base.stored(f"{self.slug}:{sec}")
+                    out[sec] = _merge(merged, saved) if isinstance(saved, dict) else merged
+            self._cache, self._gen = out, self.base.gen
+        return self._cache
+
+    def __getitem__(self, section: str) -> dict[str, Any]:
+        return self.all()[section]
+
+    def update(self, patch: dict[str, Any]) -> dict[str, Any]:
+        if self.primary:
+            self.base.update(patch)
+            return self.all()
+        validate(patch)
+        cur = self.all()
+        for sec in CHANNEL_SECTIONS:
+            if sec in patch:
+                self.base.db.x(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (f"{self.slug}:{sec}", json.dumps(_merge(cur[sec], patch[sec]))))
+        self.base.gen += 1
+        shared = {k: v for k, v in patch.items() if k not in CHANNEL_SECTIONS}
+        if shared:
+            self.base.update(shared)
+        return self.all()
+
+
+def validate(patch: dict[str, Any]) -> None:
+    """Reject values that would break the stream or schedule."""
+    def num(sec: str, key: str, lo: float, hi: float) -> None:
+        if sec in patch and key in patch[sec]:
+            v = patch[sec][key]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+                raise ValueError(f"{sec}.{key} must be a number between {lo} and {hi}")
+
+    if not isinstance(patch, dict) or any(not isinstance(v, dict) for v in patch.values()):
+        raise ValueError("settings must be an object of sections")
+    num("stream", "width", 160, 1920); num("stream", "height", 120, 1080); num("stream", "fps", 10, 60)
+    num("stream", "video_bitrate_k", 150, 12000); num("stream", "audio_bitrate_k", 32, 320)
+    num("stream", "logo_width_pct", 1, 60); num("stream", "logo_opacity", 0, 1)
+    num("stream", "logo_margin_x", 0, 1000); num("stream", "logo_margin_y", 0, 1000)
+    num("stream", "caption_start", 0, 600); num("stream", "caption_seconds", 2, 120)
+    num("stream", "caption_margin_x", 0, 1000); num("stream", "caption_margin_y", 0, 1000)
+    num("stream", "idle_timeout", 0, 3600); num("stream", "max_clients", 1, 500)
+    num("stream", "stall_timeout", 5, 300); num("stream", "source_max_height", 144, 2160)
+    num("schedule", "repeat_minutes", 0, 100000); num("schedule", "artist_gap", 0, 500)
+    num("schedule", "interstitial_every", 0, 1000); num("schedule", "interstitial_max_consecutive", 1, 10)
+    num("schedule", "interstitial_repeat_minutes", 0, 100000); num("schedule", "lookahead_items", 5, 200)
+    num("channel", "epg_block_minutes", 5, 1440); num("channel", "epg_hours", 24, 336)
+    num("channel", "number", 0, 99999); num("channel", "logo_scale", 0.1, 5)
+    for key in ("genre_weights", "artist_weights"):
+        w = patch.get("schedule", {}).get(key)
+        if w is not None and (not isinstance(w, dict) or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in w.values())):
+            raise ValueError(f"schedule.{key} must map names to numbers of 0 or more")
+    num("checks", "interval_minutes", 1, 10000); num("checks", "batch_size", 1, 100)
+    num("checks", "recheck_hours", 1, 100000); num("checks", "fail_threshold", 1, 100)
+    s = patch.get("stream", {})
+    if "mode" in s and s["mode"] not in ("overlay", "copy"):
+        raise ValueError("stream.mode must be 'overlay' or 'copy'")
+    if "preset" in s and s["preset"] not in ("ultrafast", "superfast", "veryfast", "faster", "fast", "medium"):
+        raise ValueError("stream.preset is not a supported x264 preset")
+    if "encoder" in s and s["encoder"] not in ("libx264", "h264_vaapi", "h264_qsv", "h264_nvenc"):
+        raise ValueError("stream.encoder must be libx264, h264_vaapi, h264_qsv or h264_nvenc")
+    for k in ("width", "height"):
+        if k in s and int(s[k]) % 2:
+            raise ValueError(f"stream.{k} must be even")
+    sc = patch.get("schedule", {})
+    if "timezone" in sc:
+        from zoneinfo import ZoneInfo
+        try:
+            ZoneInfo(sc["timezone"])
+        except Exception as e:  # noqa: BLE001
+            raise ValueError(f"unknown timezone {sc['timezone']!r}") from e
+    ch = patch.get("channel", {})
+    for k in ("name", "id", "epg_title"):
+        if k in ch and not str(ch[k]).strip():
+            raise ValueError(f"channel.{k} must not be empty")

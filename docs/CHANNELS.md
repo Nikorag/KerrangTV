@@ -47,8 +47,8 @@ DELETE /api/channels/{slug}?confirm={slug}[&force=1]
 
 ## Upgrading
 
-The first start after the upgrade adds the `channels` table and fills it with the three built-in channels, so nothing you had changes. A copy of the database is written beside it first (`kerrang.db.pre-v4`, SQLite only).
+The first start after the upgrade adds the `channels` table and fills it with the three built-in channels, so nothing you had changes. A copy of the database is written beside it first (`kerrang.db.pre-v<N>` for the schema version it upgrades to, SQLite only).
 
 ## Libraries and programming styles
 
-At this stage every channel still draws from the one shared library (limited per item by the existing *channels* column). Separate libraries and reusable programming styles are the next steps: see [MULTI_CHANNEL_PLAN.md](MULTI_CHANNEL_PLAN.md).
+A channel plays music videos only from the libraries assigned to it: see [LIBRARIES.md](LIBRARIES.md). A new channel gets the default library unless you choose others, a copy shares its source's libraries, and `"libraries": []` leaves it with none (it then holds on its slate). Reusable programming styles are the next step: see [MULTI_CHANNEL_PLAN.md](MULTI_CHANNEL_PLAN.md).

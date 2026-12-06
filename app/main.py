@@ -24,7 +24,9 @@ from .auth import AuthService
 from .authweb import auth_middleware, security_headers
 from .ratelimit import RateLimiter
 from .adminapi import setup_admin_routes
+from .catalogue import Catalogue
 from .channelsapi import setup_channel_routes
+from .libraryapi import setup_library_routes
 from .web import error_middleware, setup_routes
 from .youtube import YouTube
 
@@ -210,6 +212,8 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     audience = Audience(db, cfg, base, channels, auth, limiter)
     registry = ChannelRegistry(cfg=cfg, db=db, base=base, lib=lib, yt=yt, caps=caps, audience=audience, channels=channels)
     lib.known_channels = registry.known
+    catalogue = Catalogue(db, lib, channels)
+    registry.catalogue = catalogue
     registry.load()
     if not channels:
         raise RuntimeError("no active channel: restore one with the channels API or from an earlier database backup")
@@ -217,12 +221,13 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     assert primary is not None
     # "settings" is the shared view (stream / checks / audience sections); "sched" / "broadcaster" are the default
     # channel's, kept for single-channel callers
-    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry,
+    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry, catalogue=catalogue,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
                sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, oidc=oidc, audience=audience)
     setup_routes(app)
     setup_admin_routes(app)
     setup_channel_routes(app)
+    setup_library_routes(app)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     return app

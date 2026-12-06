@@ -237,7 +237,57 @@ def _m4_channels(db: Database) -> None:
              "VALUES(?,?,?,?,?,?,?,?)", (c["slug"], 1, 0, 1 if pos == 0 else 0, pos, json.dumps(preset), now, now))
 
 
-MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels)]
+LIBRARIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS libraries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    artwork_url TEXT NOT NULL DEFAULT '',
+    genre       TEXT NOT NULL DEFAULT '',
+    era         TEXT NOT NULL DEFAULT '',
+    meta        TEXT NOT NULL DEFAULT '{}',
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS library_items (          -- a track can sit in any number of libraries: one items row
+    library_id INTEGER NOT NULL,
+    item_id    INTEGER NOT NULL,
+    added_at   REAL NOT NULL,
+    PRIMARY KEY (library_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS library_items_item ON library_items(item_id);
+CREATE TABLE IF NOT EXISTS channel_libraries (      -- a channel schedules only from the libraries assigned here
+    channel    TEXT NOT NULL,
+    library_id INTEGER NOT NULL,
+    PRIMARY KEY (channel, library_id)
+);
+"""
+
+
+def _m5_libraries(db: Database) -> None:
+    """Libraries become data. An existing install gets one "Main library" holding every music video and assigned to
+    every channel, so what each channel plays does not change until the operator splits it. Safe to run again: it only
+    fills in what is missing (a database copied from an older version arrives here with a library but no links)."""
+    db.script(LIBRARIES_SCHEMA)
+    now = time.time()
+    main = db.one("SELECT id FROM libraries ORDER BY id LIMIT 1")
+    if main is None:
+        db.x("INSERT INTO libraries(slug, name, description, created_at, updated_at) VALUES(?,?,?,?,?)",
+             ("main", "Main library", "Every music video, shared by all channels until you split it up.", now, now))
+        main = db.one("SELECT id FROM libraries WHERE slug='main'")
+    assert main is not None
+    lib = int(main["id"])
+    if not db.meta_get("default_library"):
+        db.meta_set("default_library", str(lib))
+    db.x("INSERT INTO library_items(library_id, item_id, added_at) "
+         "SELECT ?, id, added_at FROM items WHERE category='music_video' AND source<>'system' "
+         "AND id NOT IN (SELECT item_id FROM library_items)", (lib,))
+    db.x("INSERT INTO channel_libraries(channel, library_id) SELECT slug, ? FROM channels "
+         "WHERE slug NOT IN (SELECT channel FROM channel_libraries)", (lib,))
+
+
+MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -247,7 +297,7 @@ except ImportError:                     # pragma: no cover - psycopg is only nee
     IntegrityError = (sqlite3.IntegrityError,)
 
 # Tables whose primary key is an `id` the application reads back after INSERT (cursor.lastrowid).
-ID_TABLES = {"items", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
+ID_TABLES = {"items", "libraries", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
 
 
 class Database:
@@ -322,12 +372,35 @@ class Database:
         return dict(r) if r else None
 
     def insert_item(self, **f: Any) -> int:
+        """Add an item. A music video also joins `libraries` (ids; default: the default library), because a channel
+        only plays from the libraries it is assigned. Pass libraries=[] to leave it in none."""
+        libs = f.pop("libraries", None)
         f = {k: v for k, v in f.items() if k in self.ITEM_FIELDS}
         f["added_at"] = time.time()
         cols = ",".join(f)
         cur = self.x(f"INSERT INTO items({cols}) VALUES({','.join('?' * len(f))})", f.values())
+        item_id = int(cur.lastrowid)
+        if f.get("category", "music_video") == "music_video" and f.get("source") != "system":
+            self.link_item(item_id, libs)
         self.library_version += 1
-        return int(cur.lastrowid)
+        return item_id
+
+    def default_library_id(self) -> int | None:
+        v = self.meta_get("default_library")
+        if v and self.one("SELECT 1 FROM libraries WHERE id=?", (int(v),)):
+            return int(v)
+        r = self.one("SELECT id FROM libraries ORDER BY id LIMIT 1")
+        return int(r["id"]) if r else None
+
+    def link_item(self, item_id: int, libraries: Iterable[int] | None = None) -> None:
+        """Put an item in libraries (None: the default one). Already being there is fine."""
+        ids = [self.default_library_id()] if libraries is None else list(libraries)
+        now = time.time()
+        for lid in ids:
+            if lid is not None:
+                self.x("INSERT INTO library_items(library_id, item_id, added_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                       (lid, item_id, now))
+        self.library_version += 1
 
     def update_item(self, item_id: int, **f: Any) -> None:
         allowed = set(self.ITEM_FIELDS) | {"play_count", "last_played"}
@@ -336,11 +409,14 @@ class Database:
             return
         sets = ",".join(f"{k}=?" for k in f)
         self.x(f"UPDATE items SET {sets} WHERE id=?", (*f.values(), item_id))
+        if f.get("category") == "music_video" and not self.one("SELECT 1 FROM library_items WHERE item_id=?", (item_id,)):
+            self.link_item(item_id)        # an ident re-filed as a music video must not become unschedulable
         self.library_version += 1
 
     def delete_item(self, item_id: int) -> None:
         self.x("DELETE FROM items WHERE id=?", (item_id,))
         self.x("DELETE FROM stills WHERE item_id=?", (item_id,))
+        self.x("DELETE FROM library_items WHERE item_id=?", (item_id,))
         self.library_version += 1
 
 

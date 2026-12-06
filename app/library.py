@@ -16,6 +16,7 @@ from typing import Any
 from . import stills
 from .db import Database
 from .settings import CATEGORIES, CHANNELS, Settings
+from .catalogue import resolve_library
 from .youtube import YouTube, YouTubeError, parse_playlist_id, parse_video_id, thumb_url, watch_url
 
 log = logging.getLogger("library")
@@ -149,8 +150,15 @@ class Library:
 
     # -- queries ------------------------------------------------------------
     def list_items(self, q: str = "", category: str = "", status: str = "", genre: str = "", enabled: str = "",
-                   sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "") -> dict[str, Any]:
-        where, args = ["source <> 'system'"], []       # system items (the voting ident) are not library content
+                   sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "",
+                   library: int | None = None, unassigned: bool = False) -> dict[str, Any]:
+        where: list[str] = ["source <> 'system'"]       # system items (the voting ident) are not library content
+        args: list[Any] = []
+        if unassigned:      # music videos in no library: no channel can play them
+            where.append("category='music_video' AND id NOT IN (SELECT item_id FROM library_items)")
+        if library is not None:
+            where.append("id IN (SELECT item_id FROM library_items WHERE library_id=?)")
+            args.append(int(library))
         if channel:
             where.append("(channels = '' OR (',' || channels || ',') LIKE ?)")
             args.append(f"%,{channel},%")
@@ -203,8 +211,25 @@ class Library:
                 "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items WHERE source<>'system' ORDER BY artist, title")]}
 
     # -- insertion ----------------------------------------------------------
-    def add_record(self, rec: dict[str, Any], via: str = "manual") -> tuple[int | None, str]:
-        """Insert a fully described item. Returns (id, 'added'|'duplicate')."""
+    def _target(self, library: Any) -> int | None:
+        """The library a new track is meant for (id or slug); None means the default library."""
+        if library in (None, ""):
+            return None
+        lid = resolve_library(self.db, library)
+        if lid is None:
+            raise IngestError(f"no such library: {library}")
+        return lid
+
+    def _join(self, item: dict[str, Any] | int, target: int | None) -> None:
+        """A track that is already in the catalogue is shared into the target library rather than added again."""
+        row = item if isinstance(item, dict) else self.db.item(item)
+        if target is not None and row and row["category"] == "music_video":
+            self.db.link_item(row["id"], [target])
+
+    def add_record(self, rec: dict[str, Any], via: str = "manual", library: Any = None) -> tuple[int | None, str]:
+        """Insert a fully described item into a library (`library`, or rec["library"], else the default one).
+        Returns (id, 'added'|'duplicate'); a duplicate is linked into that library, not stored twice."""
+        target = self._target(library if library not in (None, "") else rec.get("library"))
         source = str(rec.get("source") or "youtube").lower()
         vid = None
         location = None
@@ -212,8 +237,10 @@ class Library:
             vid = parse_video_id(str(rec.get("video_id") or rec.get("id") or "")) or parse_video_id(str(rec.get("url") or ""))
             if not vid:
                 raise IngestError(f"invalid YouTube URL or id: {rec.get('url') or rec.get('video_id') or ''!r}")
-            if self.db.item_by_video(vid):
-                return self.db.item_by_video(vid)["id"], "duplicate"
+            found = self.db.item_by_video(vid)
+            if found:
+                self._join(found, target)
+                return found["id"], "duplicate"
         elif source in ("local", "url"):
             location = str(rec.get("location") or rec.get("path") or rec.get("url") or "").strip()
             if not location:
@@ -222,6 +249,7 @@ class Library:
                 raise IngestError("url items need an http(s) location")
             dup = self.db.one("SELECT id FROM items WHERE source=? AND location=?", (source, location))
             if dup:
+                self._join(dup["id"], target)
                 return dup["id"], "duplicate"
         else:
             raise IngestError(f"unknown source {source!r}")
@@ -240,6 +268,7 @@ class Library:
             weight=max(0.0, min(float(weight if weight is not None else 1.0), 100.0)), enabled=1 if enabled else 0,
             status=status if status in ("ok", "unchecked") else "unchecked",
             status_detail="", added_via=via, channels=norm_channels(rec.get("channels"), self.known_channels()),
+            libraries=None if target is None else [target],
         )
         return item_id, "added"
 
@@ -248,10 +277,11 @@ class Library:
         vid = parse_video_id(url)
         if not vid:
             raise IngestError(f"not a valid YouTube video URL: {url.strip()[:120]!r}")
+        o = {k: v for k, v in (overrides or {}).items() if v not in (None, "")}
         existing = self.db.item_by_video(vid)
         if existing:
+            self._join(existing, self._target(o.get("library")))
             return existing, "duplicate"
-        o = {k: v for k, v in (overrides or {}).items() if v not in (None, "")}
         try:
             meta = await self.yt.metadata(vid)
         except YouTubeError as e:
@@ -318,8 +348,11 @@ class Library:
             job["done"] += 1
         await asyncio.sleep(0)
 
-    def import_manifest(self, text: str, fmt: str = "auto", via: str = "manifest") -> dict[str, Any]:
+    def import_manifest(self, text: str, fmt: str = "auto", via: str = "manifest", library: Any = None) -> dict[str, Any]:
         rows = parse_manifest(text, fmt)
+        if library not in (None, ""):
+            self._target(library)                # fail now, not row by row
+            rows = [{**r, "library": library} for r in rows]
         job = self.jobs.new("manifest", len(rows))
 
         async def run() -> None:

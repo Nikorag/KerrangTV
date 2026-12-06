@@ -15,6 +15,7 @@ from .audience import AudienceError
 from .authweb import setup_auth_routes
 from .publicapi import setup_public_routes
 from .library import IngestError, norm_channels
+from .catalogue import CatalogueError, resolve_library
 from .channels import ChannelError, default_channel
 from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, STATUSES
 from .youtube import YouTubeError
@@ -51,7 +52,7 @@ async def error_middleware(request: web.Request, handler):
         raise
     except AudienceError as e:
         return web.json_response({"error": str(e), "code": e.code, **e.extra}, status=e.status)
-    except ChannelError as e:
+    except (ChannelError, CatalogueError) as e:
         return web.json_response({"error": str(e)}, status=e.status)
     except (IngestError, ValueError) as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -181,17 +182,23 @@ async def api_status(request: web.Request) -> web.Response:
 
 async def api_items(request: web.Request) -> web.Response:
     qp = request.query
+    lib_ref = qp.get("library", "")
+    lib_id = None
+    if lib_ref and lib_ref != "none":
+        lib_id = resolve_library(request.app["db"], lib_ref)
+        if lib_id is None:
+            raise web.HTTPNotFound(text="no such library")
     res = request.app["lib"].list_items(
         q=qp.get("q", "").strip(), category=qp.get("category", ""), status=qp.get("status", ""),
         genre=qp.get("genre", ""), enabled=qp.get("enabled", ""), sort=qp.get("sort", "artist"),
         limit=min(int(qp.get("limit", 100)), 1000), offset=int(qp.get("offset", 0)),
-        channel=channel(request).slug if qp.get("channel") else "")
+        channel=channel(request).slug if qp.get("channel") else "", library=lib_id, unassigned=lib_ref == "none")
     return web.json_response(res)
 
 
 async def api_item_add(request: web.Request) -> web.Response:
     data = await body(request)
-    over = {k: data.get(k) for k in ("title", "artist", "year", "genre", "category", "weight", "channels")}
+    over = {k: data.get(k) for k in ("title", "artist", "year", "genre", "category", "weight", "channels", "library")}
     item, res = await request.app["lib"].add_youtube(str(data.get("url") or ""), over, via="url")
     for c in request.app["channels"].values():
         c.sched.ensure()
@@ -282,14 +289,16 @@ async def api_import(request: web.Request) -> web.Response:
     app = request.app
     kind = request.match_info["kind"]
     data = await body(request)
-    over = {k: data.get(k) for k in ("genre", "category", "weight", "year", "artist", "channels")}
+    over = {k: data.get(k) for k in ("genre", "category", "weight", "year", "artist", "channels", "library")}
     lib = app["lib"]
+    if data.get("library") not in (None, "") and resolve_library(app["db"], data["library"]) is None:
+        raise ValueError(f"no such library: {data['library']}")
     if kind == "urls":
         job = lib.import_urls(str(data.get("text") or ""), over)
     elif kind == "playlist":
         job = lib.import_playlist(str(data.get("url") or ""), over)
     elif kind == "manifest":
-        job = lib.import_manifest(str(data.get("text") or ""), str(data.get("format") or "auto"))
+        job = lib.import_manifest(str(data.get("text") or ""), str(data.get("format") or "auto"), library=data.get("library"))
     elif kind == "local":
         return web.json_response({"result": await lib.scan_local(str(data.get("category") or "ident"))})
     else:

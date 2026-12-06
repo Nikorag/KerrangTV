@@ -18,6 +18,7 @@ import shutil
 import time
 from typing import Any
 
+from .catalogue import Catalogue, resolve_library
 from .config import Config
 from .db import Database
 from .settings import CHANNEL_SECTIONS, ChannelSettings, Settings
@@ -119,6 +120,7 @@ class ChannelRegistry:
         self.cfg, self.db, self.base, self.lib, self.yt, self.caps = cfg, db, base, lib, yt, caps
         self.audience, self.channels = audience, channels      # `channels` is the app-wide dict, filled in place
         self.store = ChannelStore(db)
+        self.catalogue: Catalogue | None = None     # set by create_app: the libraries a channel is assigned to
 
     # -- start-up ------------------------------------------------------------
     def load(self) -> None:
@@ -152,6 +154,12 @@ class ChannelRegistry:
                "description": c.get("epg_description", ""), "group": c.get("group", ""),
                "enabled": row["enabled"], "archived": row["archived"], "legacy": row["legacy"],
                "running": ch is not None, "created_at": row["created_at"]}
+        libs = [{"id": r["id"], "name": r["name"], "slug": r["slug"], "tracks": r["tracks"], "playable": r["playable"]}
+                for r in (self.catalogue.channel_libraries(row["slug"]) if self.catalogue else [])]
+        out["libraries"] = libs
+        out["warnings"] = ([] if any(x["playable"] for x in libs) else
+                           ["no library is assigned: this channel has nothing to play and shows its holding slate"
+                            if not libs else "its libraries have no playable tracks: the channel shows its holding slate"])
         if ch:
             st = ch.broadcaster.status()
             np = ch.sched.now_playing()
@@ -181,10 +189,10 @@ class ChannelRegistry:
             raise ChannelError(f"a channel with the slug {slug!r} already exists", 409)
 
     async def create(self, name: str, slug: str = "", number: int | None = None, description: str = "",
-                     source: str = "", enabled: bool = True) -> dict[str, Any]:
+                     source: str = "", enabled: bool = True, libraries: list | None = None) -> dict[str, Any]:
         """A new channel, from scratch or (source=slug) as a copy of an existing one's identity, schedule and
-        interaction settings and logo. Its programming, libraries and assets come with later phases of the model;
-        until then it draws from the same library as the others."""
+        interaction settings and logo. `libraries` (ids or slugs) says what it plays from; left out, a copy shares its
+        source's libraries and a new channel gets the default library. Pass [] for none (it then holds on its slate)."""
         name = (name or "").strip()
         if not name or len(name) > 60:
             raise ChannelError("give the channel a name (up to 60 characters)")
@@ -217,7 +225,23 @@ class ChannelRegistry:
             src_ch = self.channels.get(source)
             if src_ch is not None and src_ch.broadcaster.custom_logo_path.is_file():
                 src_logo = src_ch.broadcaster.custom_logo_path
+        if libraries is not None and not isinstance(libraries, list):
+            raise ChannelError("libraries must be a list")
+        lib_ids: list[int] = []
+        if libraries is not None:
+            for ref in libraries:
+                lid = resolve_library(self.db, ref)
+                if lid is None:
+                    raise ChannelError(f"no such library: {ref}", 404)
+                lib_ids.append(lid)
+        elif source:
+            lib_ids = [int(r["library_id"]) for r in self.db.q("SELECT library_id FROM channel_libraries WHERE channel=?", (source,))]
+        else:
+            default = self.db.default_library_id()
+            lib_ids = [default] if default is not None else []
         row = self.store.insert(slug, preset, enabled)
+        for lid in dict.fromkeys(lib_ids):
+            self.db.x("INSERT INTO channel_libraries(channel, library_id) VALUES(?,?)", (slug, lid))
         ch = self._start(row)
         if src_logo is not None:
             shutil.copyfile(src_logo, ch.broadcaster.custom_logo_path)
@@ -330,6 +354,7 @@ class ChannelRegistry:
             d.x("DELETE FROM poll_choices WHERE poll_id IN (SELECT id FROM polls WHERE channel=?)", (slug,))
             for t in ("polls", "messages", "requests"):
                 d.x(f"DELETE FROM {t} WHERE channel=?", (slug,))
+            d.x("DELETE FROM channel_libraries WHERE channel=?", (slug,))
             if SLUG.fullmatch(slug):
                 d.x(f"DROP TABLE IF EXISTS timeline_{slug}")
             self.store.remove(slug)

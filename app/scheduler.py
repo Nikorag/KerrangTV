@@ -109,14 +109,22 @@ class Scheduler:
     # -- candidate pools ----------------------------------------------------
     def _pools(self) -> tuple[list[dict], list[dict]]:
         if self._pool_version != self.db.library_version:
+            if not self.db.one("SELECT 1 FROM channel_libraries WHERE channel=?", (self.channel,)):
+                # no library assigned: nothing plays (not even idents), so the channel holds on its slate
+                self._videos, self._inters = [], []
+                self._pool_version = self.db.library_version
+                return self._videos, self._inters
             cols = "id, artist, title, genre, year, weight, duration, category, channels"
             marks = ",".join("?" * len(INTERSTITIAL_CATEGORIES))
 
             def mine(rows) -> list[dict]:
                 # an item with no channel list belongs to every channel
                 return [d for d in map(dict, rows) if not d["channels"] or self.channel in d["channels"].split(",")]
+            # the library boundary: a channel plays music videos only from the libraries assigned to it
             self._videos = mine(self.db.q(
-                f"SELECT {cols} FROM items WHERE category='music_video' AND {ELIGIBLE} AND weight>0"))
+                f"SELECT {cols} FROM items WHERE category='music_video' AND {ELIGIBLE} AND weight>0 AND id IN "
+                "(SELECT li.item_id FROM library_items li JOIN channel_libraries cl ON cl.library_id=li.library_id "
+                "WHERE cl.channel=?)", (self.channel,)))
             self._inters = mine(self.db.q(
                 f"SELECT {cols} FROM items WHERE category IN ({marks}) AND {ELIGIBLE} AND weight>0",
                 INTERSTITIAL_CATEGORIES))

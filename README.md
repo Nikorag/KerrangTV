@@ -354,6 +354,7 @@ The suite covers scheduling rules over a 240-item library, the three channels an
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, the alternatives considered and why, and the limits
 - [docs/AUDIENCE.md](docs/AUDIENCE.md): the login, voting, text-in, requests, QR codes, moderation, privacy and the audience API
 - [docs/CHANNELS.md](docs/CHANNELS.md): adding, copying, switching off, archiving and deleting channels
+- [docs/LIBRARIES.md](docs/LIBRARIES.md): separate music libraries, assigning them to channels, sharing tracks, import and export
 - [docs/OIDC.md](docs/OIDC.md): single sign-on with OpenID Connect
 - [docs/POSTGRES.md](docs/POSTGRES.md): using PostgreSQL instead of SQLite, moving an existing install across, and its limits
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): tuning, troubleshooting, backups and restore, Kubernetes

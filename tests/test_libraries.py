@@ -157,6 +157,8 @@ async def test_new_channels_get_the_default_library_a_copy_shares_its_source(cli
     await client.put("/api/channels/plain/libraries", json={"libraries": [lib]})
     r = await client.post("/api/channels/plain/duplicate", json={"name": "Plain Two"})
     assert [l["slug"] for l in (await r.json())["channel"]["libraries"]] == ["special"]
+    r = await client.post("/api/channels/plain/duplicate", json={"name": "Plain Three", "libraries": ["main"]})
+    assert [l["slug"] for l in (await r.json())["channel"]["libraries"]] == ["main"]      # the dialog can pick others
     r = await client.post("/api/channels", json={"name": "Chosen", "libraries": ["main", lib]})
     assert sorted(l["slug"] for l in (await r.json())["channel"]["libraries"]) == ["main", "special"]
     r = await client.post("/api/channels", json={"name": "Bad", "libraries": ["nope"]})

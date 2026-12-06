@@ -55,6 +55,11 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 .scroll{overflow-x:auto}.events div{padding:3px 0;border-bottom:1px solid var(--line)}
 .urlbox{display:flex;gap:8px;align-items:center;margin:4px 0}.urlbox code{background:var(--panel2);padding:4px 8px;border-radius:4px;flex:1;overflow:auto;white-space:nowrap}
 a{color:var(--acc)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.card.off{opacity:.55}.card .ch-top{display:flex;gap:10px;align-items:center}.card .ch-top img{height:34px;width:90px;object-fit:contain;flex:none}
+.card .warn-line{color:var(--warn);font-size:12.5px}
+details summary{margin:6px 0}
 .who{display:flex;gap:8px;align-items:center}.who .b{padding:3px 10px;font-size:12.5px}
 @media(max-width:700px){.np{flex-direction:column;align-items:flex-start}.form{grid-template-columns:1fr}.form .hint{grid-column:1}}
 </style>
@@ -88,9 +93,15 @@ a{color:var(--acc)}
   <div class="panel"><h2>Channels</h2>
     <div class="row"><button class="b p" id="ch-new">New channel</button>
       <span class="dim small grow">Each channel has its own identity, logo, schedule and audience settings. Select one in the bar above to edit the rest. Switched-off channels are kept but not on air; archived ones are stopped and hidden but nothing is lost.</span></div>
-    <div class="scroll"><table><thead><tr><th></th><th class="n">No.</th><th>Channel</th><th>Slug</th><th>Status</th><th>Now playing</th><th></th></tr></thead><tbody id="ch-rows"></tbody></table></div>
+    <div class="cards" id="ch-rows"></div>
   </div>
 </section>
+
+<section id="libraries"><div id="lb-body"></div></section>
+
+<section id="styles"><div id="sty-body"></div></section>
+
+<section id="ai"><div id="ai-body"></div></section>
 
 <section id="library">
   <div class="panel">
@@ -184,14 +195,19 @@ a{color:var(--acc)}
   <label>Channel number</label><input id="ch-number" type="number" min="0" max="99999" placeholder="next free">
   <label id="ch-tvg-l">Guide ID (tvg-id)</label><input id="ch-tvg" type="text">
   <label>Description</label><input id="ch-desc" type="text" maxlength="200" placeholder="Shown in the guide">
-  <label id="ch-copy-l">Start from</label><select id="ch-copy"><option value="">A blank channel</option></select></div>
+  <label id="ch-copy-l">Start from</label><select id="ch-copy"><option value="">A blank channel</option></select>
+  <label id="ch-lib-l">Plays from</label><div class="checks" id="ch-libs"></div><div class="hint" id="ch-lib-h">Libraries this channel schedules from. A copy shares the original\u2019s unless you change this.</div>
+  <label id="ch-sty-l">Style</label><select id="ch-sty"></select></div>
   <p id="ch-err" style="color:var(--bad);min-height:1.3em"></p>
   <div class="row"><button class="b p" type="submit">Save</button><button class="b" type="button" id="ch-cancel">Cancel</button></div></form></dialog>
+<dialog id="mg-dlg"><h2 id="mg-title"></h2><div id="mg-body"></div><p id="mg-err" style="color:var(--bad);min-height:1.3em"></p>
+  <div class="row" style="justify-content:flex-end"><button class="b" id="mg-cancel" type="button">Close</button><button class="b p" id="mg-save" type="button">Save</button></div></dialog>
 <div id="toast"></div>
 <dialog id="dlg"><h2>Edit item</h2><div class="form" id="dlg-form"></div>
   <div class="row" style="margin-top:16px;justify-content:flex-end"><a id="dlg-link" target="_blank" rel="noopener" class="small">Open source</a><span class="grow"></span><button class="b" id="dlg-cancel">Cancel</button><button class="b p" id="dlg-save">Save</button></div></dialog>
 
 <script src="/static/audience.js"></script>
+<script src="/static/manage.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -223,8 +239,8 @@ const thumb=i=>i.thumbnail?`<img class="th" loading="lazy" src="${esc(i.thumbnai
 const what=i=>i.title==null?'<span class="dim">(removed item)</span>':`${i.artist?`<b>${esc(i.artist)}</b> &ndash; `:""}${esc(i.title)}`;
 
 /* ---------- tabs ---------- */
-const TABS=[["dashboard","Dashboard"],["channels","Channels"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
-$("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}">${l}</button>`).join("");
+const TABS=[["dashboard","Dashboard"],["channels","Channels"],["libraries","Libraries"],["styles","Styles"],["ai","AI curation"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
+$("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}"${id==="ai"?' style="display:none"':""}>${l}</button>`).join("");
 function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));location.hash=id;refresh()}
 $("#nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
 const active=()=>($("section.on")||{}).id;
@@ -417,11 +433,17 @@ const CHS={rows:[],mode:"new",slug:"",
   async load(){CHS.rows=(await api("/api/channels")).channels;CHS.draw()},
   draw(){$("#ch-rows").innerHTML=CHS.rows.map(c=>{const np=c.now_playing;
     const st=c.archived?'<span class="badge">archived</span>':!c.enabled?'<span class="badge warn">switched off</span>':`<span class="badge ${c.state||""}">${esc(c.state==="idle"?"on schedule":c.state||"")}</span>${c.clients?` <span class="dim small">${c.clients} watching</span>`:""}`;
-    return `<tr class="${c.archived?"off":""}" data-slug="${esc(c.slug)}"><td>${c.archived?"":`<img class="th" src="${logoSrc(c.slug)}" alt="" style="object-fit:contain">`}</td><td class="n">${esc(c.number??"")}</td>
-      <td><b>${esc(c.name)}</b>${c.legacy?' <span class="badge cat" title="The original channel: keeps /stream.ts and /logo.png">original</span>':""}<div class="small dim">${esc(c.description||"")}</div></td>
-      <td class="mono">${esc(c.slug)}</td><td>${st}</td><td class="small">${np?what(np):'<span class="dim">-</span>'}</td>
-      <td style="white-space:nowrap">${c.archived?'<button class="b" data-act="restore">Restore</button> ':`<button class="b" data-act="edit">Edit</button> <button class="b" data-act="dup">Duplicate</button> <button class="b" data-act="toggle">${c.enabled?"Switch off":"Switch on"}</button> <button class="b" data-act="archive">Archive</button> `}${c.legacy?"":'<button class="b d" data-act="delete">Delete</button>'}</td></tr>`}).join("")},
-  open(mode,c){CHS.mode=mode;CHS.slug=c?c.slug:"";
+    const libs=(c.libraries||[]).map(l=>`<span class="badge" title="${l.playable} of ${l.tracks} playable">${esc(l.name)}</span>`).join(" ")||'<span class="dim">none</span>';
+    const ov=(c.overrides||[]).length;
+    return `<div class="card ${c.archived?"off":""}" data-slug="${esc(c.slug)}"><div class="ch-top">${c.archived?"":`<img src="${logoSrc(c.slug)}" alt="">`}
+      <div style="flex:1;min-width:0"><b>${esc(c.number??"")} ${esc(c.name)}</b>${c.legacy?' <span class="badge cat" title="The original channel: keeps /stream.ts and /logo.png">original</span>':""}<div class="small dim mono">${esc(c.slug)}</div></div><div>${st}</div></div>
+      <div class="small dim">${esc(c.description||"")}</div>
+      <div class="small"><span class="dim">Now playing:</span> ${np?what(np):'<span class="dim">-</span>'}</div>
+      <div class="small"><span class="dim">Libraries:</span> ${libs}</div>
+      <div class="small"><span class="dim">Style:</span> ${c.style?`<span class="badge cat">${esc(c.style.name)}</span>`:'<span class="dim">none (standard defaults)</span>'}${ov?` <span class="badge" title="${esc(c.overrides.join(", "))}">${ov} override${ov===1?"":"s"}</span>`:""} <span class="dim">&middot; ${c.assets||0} idents/bumpers</span></div>
+      ${(c.warnings||[]).map(w=>`<div class="warn-line">${esc(w)}</div>`).join("")}
+      <div class="row" style="margin:6px 0 0">${c.archived?'<button class="b" data-act="restore">Restore</button> ':`<button class="b" data-act="edit">Edit</button> <button class="b" data-act="libs">Libraries &amp; style</button> <button class="b" data-act="assets">Assets &amp; look</button> <button class="b" data-act="dup">Duplicate</button> <button class="b" data-act="toggle">${c.enabled?"Switch off":"Switch on"}</button> <button class="b" data-act="archive">Archive</button> `}${c.legacy?"":'<button class="b d" data-act="delete">Delete</button>'}</div></div>`}).join("")},
+  async open(mode,c){CHS.mode=mode;CHS.slug=c?c.slug:"";
     $("#ch-title").textContent=mode==="edit"?"Edit "+c.name:mode==="dup"?"Duplicate "+c.name:"New channel";
     $("#ch-form").reset();$("#ch-err").textContent="";
     $("#ch-name").value=mode==="edit"?c.name:mode==="dup"?c.name+" copy":"";
@@ -431,22 +453,33 @@ const CHS={rows:[],mode:"new",slug:"",
     $("#ch-desc").value=mode==="edit"?c.description:"";
     $("#ch-copy").innerHTML='<option value="">A blank channel</option>'+CHS.rows.filter(r=>!r.archived).map(r=>`<option value="${esc(r.slug)}">A copy of ${esc(r.name)}</option>`).join("");
     $("#ch-copy").style.display=$("#ch-copy-l").style.display=mode==="new"?"":"none";
+    const showx=mode!=="edit";["ch-lib-l","ch-libs","ch-lib-h","ch-sty-l","ch-sty"].forEach(id=>$("#"+id).style.display=showx?"":"none");
+    if(showx){const [L,S]=await Promise.all([api("/api/libraries"),api("/api/styles")]);CHS.libs=L.libraries;
+      $("#ch-libs").innerHTML=L.libraries.map(l=>`<label><input type="checkbox" class="ch-lib" value="${l.id}"> ${esc(l.name)}</label>`).join(" ")||'<span class="dim">No libraries yet.</span>';
+      const pick=ids=>$$(".ch-lib").forEach(x=>x.checked=ids.includes(+x.value));
+      CHS.pick=()=>{const src=CHS.rows.find(r=>r.slug===(mode==="dup"?CHS.slug:$("#ch-copy").value));pick(src?src.libraries.map(l=>l.id):[L.default])};CHS.pick();
+      $("#ch-sty").innerHTML='<option value="">'+(mode==="new"?"No style (standard defaults)":"Same style as the original")+"</option>"+S.styles.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}
     $("#ch-dlg").showModal()},
   async changed(){await CHS.load();try{await loadSettings()}catch(e){}}};
 $("#ch-new").onclick=()=>CHS.open("new");
+$("#ch-copy").onchange=()=>CHS.pick&&CHS.pick();
 $("#ch-cancel").onclick=()=>$("#ch-dlg").close();
 $("#ch-form").onsubmit=async ev=>{ev.preventDefault();$("#ch-err").textContent="";
   const num=$("#ch-number").value,body={name:$("#ch-name").value,description:$("#ch-desc").value};if(num!=="")body.number=+num;
   try{
     if(CHS.mode==="edit"){body.id=$("#ch-tvg").value;await api("/api/channels/"+CHS.slug,{method:"PATCH",json:body})}
-    else if(CHS.mode==="dup")await api("/api/channels/"+CHS.slug+"/duplicate",{method:"POST",json:{...body,slug:$("#ch-slug").value}});
-    else await api("/api/channels",{method:"POST",json:{...body,slug:$("#ch-slug").value,copy_of:$("#ch-copy").value}});
+    else{const libs=$$(".ch-lib:checked").map(x=>+x.value),sty=$("#ch-sty").value;let r;
+      if(CHS.mode==="dup")r=await api("/api/channels/"+CHS.slug+"/duplicate",{method:"POST",json:{...body,slug:$("#ch-slug").value,libraries:libs}});
+      else r=await api("/api/channels",{method:"POST",json:{...body,slug:$("#ch-slug").value,copy_of:$("#ch-copy").value,libraries:libs}});
+      if(sty)await api("/api/channels/"+((r.channel||{}).slug||$("#ch-slug").value||"")+"/style",{method:"PUT",json:{style:+sty}})}
     $("#ch-dlg").close();toast("Saved");await CHS.changed()}catch(e){$("#ch-err").textContent=e.message}};
 $("#ch-rows").onclick=async e=>{const b=e.target.closest("button[data-act]");if(!b)return;
-  const slug=b.closest("tr").dataset.slug,c=CHS.rows.find(r=>r.slug===slug),act=b.dataset.act;
+  const slug=b.closest("[data-slug]").dataset.slug,c=CHS.rows.find(r=>r.slug===slug),act=b.dataset.act;
   try{
     if(act==="edit")return CHS.open("edit",c);
     if(act==="dup")return CHS.open("dup",c);
+    if(act==="libs")return MGR.CHX.libsStyle(slug);
+    if(act==="assets")return MGR.CHX.assets(slug);
     if(act==="toggle")await api("/api/channels/"+slug,{method:"PATCH",json:{enabled:!c.enabled}});
     if(act==="archive"){if(!confirm(`Archive ${c.name}? It stops and disappears from the playlist and guide. Its settings, schedule and audience data are kept, and you can restore it.`))return;await api("/api/channels/"+slug+"/archive",{method:"POST"})}
     if(act==="restore")await api("/api/channels/"+slug+"/restore",{method:"POST"});
@@ -454,7 +487,7 @@ $("#ch-rows").onclick=async e=>{const b=e.target.closest("button[data-act]");if(
       try{await api("/api/channels/"+slug+"?confirm="+encodeURIComponent(t),{method:"DELETE"})}
       catch(err){if(/watching/.test(err.message)&&confirm(err.message+"\n\nDisconnect them and delete anyway?"))await api("/api/channels/"+slug+"?force=1&confirm="+encodeURIComponent(t),{method:"DELETE"});else throw err}}
     await CHS.changed()}catch(err){}};
-async function refresh(){try{await loadStatus();const a=active();if(a==="channels")await CHS.load();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+async function refresh(){try{await loadStatus();const a=active();if(a==="channels")await CHS.load();if(["libraries","styles","ai"].includes(a))await MGR.load(a);if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
 async function authInit(){
   const st=await (await fetch("/api/auth/state",{credentials:"same-origin"})).json();
   if(!st.authenticated){location.replace(st.setup_required?"/setup":"/login");throw new Error("signed out")}
@@ -466,7 +499,7 @@ $("#pw-form").onsubmit=async ev=>{ev.preventDefault();const n=$("#pw-new").value
   if(n!==$("#pw-new2").value){$("#pw-err").textContent="The new passwords do not match.";return}
   try{await api("/api/auth/password",{method:"POST",json:{current:$("#pw-cur").value,new:n}});$("#pw-dlg").close();toast("Password changed. Other sessions were signed out.")}
   catch(e){$("#pw-err").textContent=e.message}};
-AUD.init();
+AUD.init();MGR.init();
 (async()=>{await authInit();try{await loadSettings()}catch(e){}show(location.hash.slice(1)||"dashboard");
   setInterval(()=>{if(document.hidden)return;const a=active();loadStatus().catch(()=>{});if(a==="schedule")loadSchedule().catch(()=>{});if(a==="audience")AUD.tick()},4000)})();
 </script>

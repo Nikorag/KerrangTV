@@ -70,8 +70,11 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 ## Features
 
 - **Real linear channels.** Each channel is a timeline stored in SQLite and pinned to wall-clock time. The schedule keeps moving whether or not anybody is watching, and it survives a restart.
-- **Three channels, one library.** Kerrang!, Scuzz and P-Rock share the videos but each has its own schedule, logo, guide entry, idents and scheduling rules.
-- **Flavour by weighting.** A channel's character comes from its genre weights and artist weights. Turn metal up on Scuzz, turn it off on P-Rock. Any video can also be limited to particular channels.
+- **Channels are data, not a fixed three.** Kerrang!, Scuzz and P-Rock ship as the starting channels. Create, edit, duplicate, switch off, archive or delete channels from the *Channels* tab, each with its own logo, guide entry, idents and look. See [docs/CHANNELS.md](docs/CHANNELS.md).
+- **Separate music libraries.** A channel plays only from the libraries assigned to it. Tracks are shared, so one video can sit in several libraries, and deleting a library or a channel never deletes tracks. Existing installs get one "Main library" shared by every channel. See [docs/LIBRARIES.md](docs/LIBRARIES.md).
+- **Programming styles.** Scheduling rules (weights, dayparts, blocks, exclusions) live in reusable styles that channels follow, with per-channel overrides. See [docs/STYLES.md](docs/STYLES.md).
+- **Optional AI-assisted curation.** With an OpenAI key set, describe the music you want and review matched YouTube videos before anything is imported. Without a key the tab is hidden and nothing changes. See [docs/AI_CURATION.md](docs/AI_CURATION.md).
+- **Flavour by weighting.** A channel's character comes from its style: genre, artist, decade and track weights. Turn metal up on Scuzz, turn it off on P-Rock.
 - **983 items out of the box.** 970 music videos (2000 to 2009 focus) plus period idents, continuity and promos. Add more at any time: single URL, playlist, URL list, YouTube search, CSV or JSON manifest, or your own local files.
 - **Station logo and now-playing caption.** Logo top-right with configurable size, position and opacity. Artist and title bottom-left for a few seconds at the start of each music video.
 - **Audience interaction.** Viewers scan a QR code on screen to vote on what plays next, text the studio from a Nokia-style web page (messages scroll across a retro ticker once you approve them) and request songs or artists. Everything is moderated from the control room and never interrupts playback. See [docs/AUDIENCE.md](docs/AUDIENCE.md).
@@ -308,6 +311,7 @@ The reasoning, the alternatives that were tried and the known limits are in [doc
 | `GET /i/{channel}`, `GET /v/{token}` | Public phone pages: text the studio and requests, and a poll's voting page |
 | `/api/v1/public/…` | Public audience API (rate limited). The signed-in admin API is under `/api/v1/admin/audience`. Full list in [docs/AUDIENCE.md](docs/AUDIENCE.md#api) |
 | `GET /api/status`, `/api/schedule`, `/api/items`, `/api/settings` | JSON API used by the control room. Add `?channel=` to address a channel |
+| `/api/channels`, `/api/libraries`, `/api/styles`, `/api/assets`, `/api/ai/…` | Channel, library, style, asset and AI curation management (signed-in admin). See the docs for each |
 
 ## Privacy
 

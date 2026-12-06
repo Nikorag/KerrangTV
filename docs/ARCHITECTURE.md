@@ -22,6 +22,10 @@
 * **Modules:** `scheduler.py` (what plays when), `streamer.py` (the broadcaster), `youtube.py` (resolve/search/
   classify errors), `library.py` (ingestion, checks), `iptv.py` (M3U/XMLTV), `web.py` (HTTP), `settings.py`.
 
+## Channels, libraries and styles are data
+
+Channels live in the `channels` table and are created, stopped and started at runtime by `ChannelRegistry`. Tracks live once in `items`. A `library` is a named set of tracks (`library_items`), a channel is assigned libraries (`channel_libraries`) and the scheduler draws only from those. Scheduling rules live in a `style` that channels follow; a channel stores only the settings it overrides. Idents, bumpers and promos attach to channels through `channel_assets`. Optional AI curation (`app/curation/`) only ever proposes names; video IDs come from YouTube search results and nothing is imported until an administrator approves it. See [CHANNELS.md](CHANNELS.md), [LIBRARIES.md](LIBRARIES.md), [STYLES.md](STYLES.md) and [AI_CURATION.md](AI_CURATION.md).
+
 ## The channel is a timeline, not a playlist
 
 The schedule is a table of contiguous rows `(item, start, duration)` pinned to UTC epoch time and always planned

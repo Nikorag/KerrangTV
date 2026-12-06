@@ -15,7 +15,11 @@ from .audience import AudienceError
 from .authweb import setup_auth_routes
 from .publicapi import setup_public_routes
 from .library import IngestError, norm_channels
-from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, PRIMARY, STATUSES
+from .catalogue import CatalogueError, resolve_library
+from .channels import ChannelError, default_channel
+from .curation.service import CurationError
+from .styles import StyleError
+from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, STATUSES
 from .youtube import YouTubeError
 
 log = logging.getLogger("web")
@@ -26,8 +30,8 @@ FONT = Path(__file__).parent / "assets" / "fonts" / "PressStart2P-Regular.ttf"
 
 def channel(request: web.Request):
     """The channel a request is about: /stream/{slug}.ts, ?channel=slug, else the primary."""
-    slug = request.match_info.get("slug") or request.query.get("channel") or PRIMARY
-    ch = request.app["channels"].get(slug)
+    slug = request.match_info.get("slug") or request.query.get("channel")
+    ch = request.app["channels"].get(slug) if slug else default_channel(request.app["channels"])
     if ch is None:
         raise web.HTTPNotFound(text=f"no such channel: {slug}")
     return ch
@@ -50,6 +54,8 @@ async def error_middleware(request: web.Request, handler):
         raise
     except AudienceError as e:
         return web.json_response({"error": str(e), "code": e.code, **e.extra}, status=e.status)
+    except (ChannelError, CatalogueError, StyleError, CurationError) as e:
+        return web.json_response({"error": str(e)}, status=e.status)
     except (IngestError, ValueError) as e:
         return web.json_response({"error": str(e)}, status=400)
     except YouTubeError as e:
@@ -74,7 +80,7 @@ def _infos(request: web.Request) -> list[dict]:
     """Every channel, or just ?channel=slug, in channel-number order."""
     chans = request.app["channels"]
     picked = [channel(request)] if request.query.get("channel") else list(chans.values())
-    return sorted((c.info() for c in picked), key=lambda i: int(i.get("number") or 0))
+    return sorted((c.info() for c in picked if c.enabled), key=lambda i: int(i.get("number") or 0))
 
 
 async def playlist(request: web.Request) -> web.Response:
@@ -96,7 +102,10 @@ async def logo(request: web.Request) -> web.StreamResponse:
 async def stream(request: web.Request) -> web.StreamResponse:
     headers = {"Content-Type": "video/mp2t", "Cache-Control": "no-cache, no-store", "Connection": "close",
                "Access-Control-Allow-Origin": "*"}
-    bc = channel(request).broadcaster          # 404 for an unknown channel, HEAD included
+    ch = channel(request)                      # 404 for an unknown channel, HEAD included
+    if not ch.enabled:
+        raise web.HTTPNotFound(text="this channel is switched off")
+    bc = ch.broadcaster
     if request.method == "HEAD":
         return web.Response(status=200, headers=headers)
     client = bc.add_client(request.remote or "?", request.headers.get("User-Agent", ""))
@@ -143,6 +152,7 @@ def _channel_summary(request: web.Request) -> list[dict[str, Any]]:
     for ch in request.app["channels"].values():
         info, np, st = ch.info(), ch.sched.now_playing(), ch.broadcaster.status()
         out.append({"slug": ch.slug, "name": info["name"], "number": info.get("number"),
+                    "enabled": ch.enabled, "legacy": ch.legacy,
                     "state": st["state"], "healthy": st["healthy"], "clients": st["clients"],
                     "now_playing": {k: np[k] for k in ("artist", "title", "category")} if np else None,
                     "stream": iptv.keyed(base_url(request) + iptv.stream_path(info), request.app["auth"].api_key), "logo": iptv.logo_url(info, base_url(request))})
@@ -174,24 +184,30 @@ async def api_status(request: web.Request) -> web.Response:
 
 async def api_items(request: web.Request) -> web.Response:
     qp = request.query
+    lib_ref = qp.get("library", "")
+    lib_id = None
+    if lib_ref and lib_ref != "none":
+        lib_id = resolve_library(request.app["db"], lib_ref)
+        if lib_id is None:
+            raise web.HTTPNotFound(text="no such library")
     res = request.app["lib"].list_items(
         q=qp.get("q", "").strip(), category=qp.get("category", ""), status=qp.get("status", ""),
         genre=qp.get("genre", ""), enabled=qp.get("enabled", ""), sort=qp.get("sort", "artist"),
         limit=min(int(qp.get("limit", 100)), 1000), offset=int(qp.get("offset", 0)),
-        channel=channel(request).slug if qp.get("channel") else "")
+        channel=channel(request).slug if qp.get("channel") else "", library=lib_id, unassigned=lib_ref == "none")
     return web.json_response(res)
 
 
 async def api_item_add(request: web.Request) -> web.Response:
     data = await body(request)
-    over = {k: data.get(k) for k in ("title", "artist", "year", "genre", "category", "weight", "channels")}
+    over = {k: data.get(k) for k in ("title", "artist", "year", "genre", "category", "weight", "channels", "library")}
     item, res = await request.app["lib"].add_youtube(str(data.get("url") or ""), over, via="url")
     for c in request.app["channels"].values():
         c.sched.ensure()
     return web.json_response({"result": res, "item": item}, status=201 if res == "added" else 200)
 
 
-def _clean_patch(data: dict[str, Any]) -> dict[str, Any]:
+def _clean_patch(data: dict[str, Any], known: dict[str, str] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k in ("title", "artist", "genre"):
         if k in data:
@@ -218,7 +234,7 @@ def _clean_patch(data: dict[str, Any]) -> dict[str, Any]:
     if "enabled" in data:
         out["enabled"] = 1 if data["enabled"] else 0
     if "channels" in data:
-        out["channels"] = norm_channels(data["channels"])
+        out["channels"] = norm_channels(data["channels"], known)
     if data.get("status") in ("ok", "unchecked"):      # manual "mark as fine / recheck"
         out.update(status=data["status"], status_detail="", fail_count=0)
     return out
@@ -229,7 +245,7 @@ async def api_item_patch(request: web.Request) -> web.Response:
     item_id = int(request.match_info["id"])
     if not app["db"].item(item_id):
         raise web.HTTPNotFound(text="no such item")
-    patch = _clean_patch(await body(request))
+    patch = _clean_patch(await body(request), request.app["registry"].known())
     before = app["db"].item(item_id)
     app["db"].update_item(item_id, **patch)
     if patch.get("enabled") == 0 or patch.get("channels", before["channels"]) != before["channels"]:
@@ -259,7 +275,7 @@ async def api_items_bulk(request: web.Request) -> web.Response:
     elif action == "check":
         return web.json_response({"job": app["lib"].start_check(ids)})
     elif action == "update":
-        patch = _clean_patch(data.get("patch") or {})
+        patch = _clean_patch(data.get("patch") or {}, request.app["registry"].known())
         if not patch:
             raise ValueError("nothing to update")
         for i in ids:
@@ -275,14 +291,16 @@ async def api_import(request: web.Request) -> web.Response:
     app = request.app
     kind = request.match_info["kind"]
     data = await body(request)
-    over = {k: data.get(k) for k in ("genre", "category", "weight", "year", "artist", "channels")}
+    over = {k: data.get(k) for k in ("genre", "category", "weight", "year", "artist", "channels", "library")}
     lib = app["lib"]
+    if data.get("library") not in (None, "") and resolve_library(app["db"], data["library"]) is None:
+        raise ValueError(f"no such library: {data['library']}")
     if kind == "urls":
         job = lib.import_urls(str(data.get("text") or ""), over)
     elif kind == "playlist":
         job = lib.import_playlist(str(data.get("url") or ""), over)
     elif kind == "manifest":
-        job = lib.import_manifest(str(data.get("text") or ""), str(data.get("format") or "auto"))
+        job = lib.import_manifest(str(data.get("text") or ""), str(data.get("format") or "auto"), library=data.get("library"))
     elif kind == "local":
         return web.json_response({"result": await lib.scan_local(str(data.get("category") or "ident"))})
     else:
@@ -367,7 +385,7 @@ async def api_settings_get(request: web.Request) -> web.Response:
     facets["genres"] = sorted(set(GENRES) | set(facets["genres"]))
     return web.json_response({"settings": ch.settings.all(), "channel": ch.slug,
                               "meta": {"categories": CATEGORIES, "statuses": STATUSES, **facets,
-                                       "channels": [{"slug": c.slug, "name": c.settings["channel"]["name"]}
+                                       "channels": [{"slug": c.slug, "name": c.settings["channel"]["name"], "enabled": c.enabled}
                                                     for c in request.app["channels"].values()],
                                        "per_channel_sections": list(CHANNEL_SECTIONS)}})
 

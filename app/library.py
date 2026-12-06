@@ -9,12 +9,14 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import stills
 from .db import Database
-from .settings import CATEGORIES, CHANNELS, Settings
+from .settings import CATEGORIES, CHANNELS, INTERSTITIAL_CATEGORIES, Settings
+from .catalogue import resolve_library
 from .youtube import YouTube, YouTubeError, parse_playlist_id, parse_video_id, thumb_url, watch_url
 
 log = logging.getLogger("library")
@@ -35,18 +37,23 @@ def norm_category(c: Any) -> str:
     return c if c in CATEGORIES else "other"
 
 
-def norm_channels(v: Any) -> str:
+def norm_channels(v: Any, known_names: dict[str, str] | None = None) -> str:
     """'' (every channel) or a comma-separated list of known channel slugs.
-    Accepts a list, or text split on commas/spaces/semicolons/pipes."""
+    Accepts a list, or text split on commas/spaces/semicolons/pipes. `known_names` maps each channel's slug to its
+    name (the channels that exist now); a name or slug both match."""
     if v is None:
         return ""
     parts = v if isinstance(v, (list, tuple)) else re.split(r"[,;|\s]+", str(v))
-    known = [c["slug"] for c in CHANNELS]
+    if known_names is None:
+        known_names = {c["slug"]: str(c.get("channel", {}).get("name") or c["slug"]) for c in CHANNELS}
+    known = list(known_names)
     alias = {"p-rock": "prock", "p_rock": "prock", "kerrang!": "kerrang", "all": "", "*": ""}
+    for slug, name in known_names.items():
+        alias.setdefault(re.sub(r"[^a-z0-9]+", "", name.lower()), slug)
     out = []
     for raw in parts:
         slug = str(raw).strip().lower()
-        slug = alias.get(slug, slug)
+        slug = alias.get(slug, alias.get(re.sub(r"[^a-z0-9]+", "", slug), slug))
         if not slug:
             continue
         if slug not in known:
@@ -138,14 +145,26 @@ class Library:
         self.still_state = {"running": False}
         self.check_state = {"running": False, "last_run": None, "last_result": "", "checked_total": 0}
         self.on_unavailable = None      # callback(item_id): lets the scheduler drop future airings
+        # {slug: name} of the channels that exist now (set by the channel registry); None = the built-in three
+        self.known_channels: Callable[[], dict[str, str] | None] = lambda: None
 
     # -- queries ------------------------------------------------------------
     def list_items(self, q: str = "", category: str = "", status: str = "", genre: str = "", enabled: str = "",
-                   sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "") -> dict[str, Any]:
-        where, args = ["source <> 'system'"], []       # system items (the voting ident) are not library content
+                   sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "",
+                   library: int | None = None, unassigned: bool = False) -> dict[str, Any]:
+        where: list[str] = ["source <> 'system'"]       # system items (the voting ident) are not library content
+        args: list[Any] = []
+        if unassigned:      # music videos in no library: no channel can play them
+            where.append("category='music_video' AND id NOT IN (SELECT item_id FROM library_items)")
+        if library is not None:
+            where.append("id IN (SELECT item_id FROM library_items WHERE library_id=?)")
+            args.append(int(library))
         if channel:
-            where.append("(channels = '' OR (',' || channels || ',') LIKE ?)")
-            args.append(f"%,{channel},%")
+            # interstitials follow their attachments; music videos the item's own channel list
+            where.append("((category IN ('ident','bumper','interstitial','promo') AND id IN "
+                         "(SELECT item_id FROM channel_assets WHERE channel=?)) OR (category NOT IN "
+                         "('ident','bumper','interstitial','promo') AND (channels = '' OR (',' || channels || ',') LIKE ?)))")
+            args += [channel, f"%,{channel},%"]
         if q:
             where.append("(title LIKE ? OR artist LIKE ? OR video_id = ?)")
             args += [f"%{q}%", f"%{q}%", q]
@@ -166,8 +185,18 @@ class Library:
                  "duration": "duration", "checked": "last_checked", "status": "status, artist COLLATE NOCASE"}.get(sort, "artist COLLATE NOCASE")
         w = (" WHERE " + " AND ".join(where)) if where else ""
         total = self.db.one(f"SELECT COUNT(*) c FROM items{w}", args)["c"]
-        rows = self.db.q(f"SELECT * FROM items{w} ORDER BY {order} LIMIT ? OFFSET ?", (*args, int(limit), int(offset)))
-        return {"total": total, "items": [dict(r) for r in rows]}
+        rows = [dict(r) for r in self.db.q(f"SELECT * FROM items{w} ORDER BY {order} LIMIT ? OFFSET ?",
+                                           (*args, int(limit), int(offset)))]
+        inter = [r["id"] for r in rows if r["category"] in INTERSTITIAL_CATEGORIES]
+        if inter:       # an ident's channel list is what it is attached to
+            marks = ",".join("?" * len(inter))
+            att: dict[int, list[str]] = {}
+            for a in self.db.q(f"SELECT item_id, channel FROM channel_assets WHERE item_id IN ({marks}) ORDER BY channel", inter):
+                att.setdefault(a["item_id"], []).append(a["channel"])
+            for r in rows:
+                if r["id"] in att or r["category"] in INTERSTITIAL_CATEGORIES:
+                    r["channels"] = ",".join(att.get(r["id"], []))
+        return {"total": total, "items": rows}
 
     def counts(self) -> dict[str, int]:
         r = self.db.one("""
@@ -195,8 +224,25 @@ class Library:
                 "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items WHERE source<>'system' ORDER BY artist, title")]}
 
     # -- insertion ----------------------------------------------------------
-    def add_record(self, rec: dict[str, Any], via: str = "manual") -> tuple[int | None, str]:
-        """Insert a fully described item. Returns (id, 'added'|'duplicate')."""
+    def _target(self, library: Any) -> int | None:
+        """The library a new track is meant for (id or slug); None means the default library."""
+        if library in (None, ""):
+            return None
+        lid = resolve_library(self.db, library)
+        if lid is None:
+            raise IngestError(f"no such library: {library}")
+        return lid
+
+    def _join(self, item: dict[str, Any] | int, target: int | None) -> None:
+        """A track that is already in the catalogue is shared into the target library rather than added again."""
+        row = item if isinstance(item, dict) else self.db.item(item)
+        if target is not None and row and row["category"] == "music_video":
+            self.db.link_item(row["id"], [target])
+
+    def add_record(self, rec: dict[str, Any], via: str = "manual", library: Any = None) -> tuple[int | None, str]:
+        """Insert a fully described item into a library (`library`, or rec["library"], else the default one).
+        Returns (id, 'added'|'duplicate'); a duplicate is linked into that library, not stored twice."""
+        target = self._target(library if library not in (None, "") else rec.get("library"))
         source = str(rec.get("source") or "youtube").lower()
         vid = None
         location = None
@@ -204,8 +250,10 @@ class Library:
             vid = parse_video_id(str(rec.get("video_id") or rec.get("id") or "")) or parse_video_id(str(rec.get("url") or ""))
             if not vid:
                 raise IngestError(f"invalid YouTube URL or id: {rec.get('url') or rec.get('video_id') or ''!r}")
-            if self.db.item_by_video(vid):
-                return self.db.item_by_video(vid)["id"], "duplicate"
+            found = self.db.item_by_video(vid)
+            if found:
+                self._join(found, target)
+                return found["id"], "duplicate"
         elif source in ("local", "url"):
             location = str(rec.get("location") or rec.get("path") or rec.get("url") or "").strip()
             if not location:
@@ -214,6 +262,7 @@ class Library:
                 raise IngestError("url items need an http(s) location")
             dup = self.db.one("SELECT id FROM items WHERE source=? AND location=?", (source, location))
             if dup:
+                self._join(dup["id"], target)
                 return dup["id"], "duplicate"
         else:
             raise IngestError(f"unknown source {source!r}")
@@ -231,7 +280,8 @@ class Library:
             genre=str(rec.get("genre") or "").strip().lower()[:60], category=norm_category(rec.get("category")),
             weight=max(0.0, min(float(weight if weight is not None else 1.0), 100.0)), enabled=1 if enabled else 0,
             status=status if status in ("ok", "unchecked") else "unchecked",
-            status_detail="", added_via=via, channels=norm_channels(rec.get("channels")),
+            status_detail="", added_via=via, channels=norm_channels(rec.get("channels"), self.known_channels()),
+            libraries=None if target is None else [target],
         )
         return item_id, "added"
 
@@ -240,10 +290,11 @@ class Library:
         vid = parse_video_id(url)
         if not vid:
             raise IngestError(f"not a valid YouTube video URL: {url.strip()[:120]!r}")
+        o = {k: v for k, v in (overrides or {}).items() if v not in (None, "")}
         existing = self.db.item_by_video(vid)
         if existing:
+            self._join(existing, self._target(o.get("library")))
             return existing, "duplicate"
-        o = {k: v for k, v in (overrides or {}).items() if v not in (None, "")}
         try:
             meta = await self.yt.metadata(vid)
         except YouTubeError as e:
@@ -310,8 +361,11 @@ class Library:
             job["done"] += 1
         await asyncio.sleep(0)
 
-    def import_manifest(self, text: str, fmt: str = "auto", via: str = "manifest") -> dict[str, Any]:
+    def import_manifest(self, text: str, fmt: str = "auto", via: str = "manifest", library: Any = None) -> dict[str, Any]:
         rows = parse_manifest(text, fmt)
+        if library not in (None, ""):
+            self._target(library)                # fail now, not row by row
+            rows = [{**r, "library": library} for r in rows]
         job = self.jobs.new("manifest", len(rows))
 
         async def run() -> None:
@@ -392,7 +446,7 @@ class Library:
             stem = f.stem.replace("_", " ")
             artist, _, title = stem.partition(" - ")
             if not title:
-                artist, title = ("" if cat == "music_video" else "Kerrang! TV"), stem
+                artist, title = ("" if cat == "music_video" else "Station"), stem
             self.add_record({"source": "local", "location": rel, "title": title, "artist": artist, "duration": dur,
                              "category": cat, "status": "ok"}, via="local-scan")
             added += 1

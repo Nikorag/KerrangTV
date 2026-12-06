@@ -58,6 +58,10 @@ class Config:
     oidc_only: bool = False        # no username/password sign-in at all
     oidc_allow_http: bool = False  # allow a non-loopback http:// issuer (testing only)
     oidc_client_auth: str = "auto"   # auto | basic | post
+    openai_api_key: str = ""       # optional AI curation: with no key, or no model, the feature is off and nothing else changes
+    openai_model: str = ""         # the model to ask (no default: name the one you have access to; editable in the UI)
+    openai_base_url: str = "https://api.openai.com/v1"   # or any OpenAI-compatible server
+    openai_timeout: float = 60.0   # seconds per request to the provider
     api_key: str = ""             # required as ?apikey= on the playlist, guide and streams; empty = generated on first run
     admin_user: str = ""
     admin_password: str = ""
@@ -114,6 +118,11 @@ class Config:
             oidc_only=_bool("OIDC_ONLY", False),
             oidc_allow_http=_bool("OIDC_ALLOW_HTTP", False),
             oidc_client_auth=os.environ.get("OIDC_CLIENT_AUTH", "auto").strip().lower() or "auto",
+            openai_api_key=_secret("OPENAI_API_KEY").strip(),
+            openai_model=os.environ.get("OPENAI_MODEL", "").strip(),
+            openai_base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
+            or "https://api.openai.com/v1",
+            openai_timeout=float(os.environ.get("OPENAI_TIMEOUT", "60")),
             api_key=os.environ.get("API_KEY", "").strip(),
             admin_user=os.environ.get("ADMIN_USER", ""),
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),

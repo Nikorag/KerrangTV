@@ -45,6 +45,10 @@ services:
       OIDC_ALLOWED_GROUPS: ${OIDC_ALLOWED_GROUPS:-}
       OIDC_ONLY: ${OIDC_ONLY:-false}
       OIDC_NAME: ${OIDC_NAME:-Single sign-on}
+      # Optional AI-assisted curation (docs/AI_CURATION.md): off unless a key and a model are set.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       # Signs viewer identifiers; generated once and kept in the database when empty.
       SECRET_KEY: ${SECRET_KEY:-}
       # Behind a reverse proxy / Cloudflare Tunnel: true trusts X-Forwarded-For.

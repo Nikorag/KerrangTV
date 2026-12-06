@@ -208,7 +208,218 @@ def _m3_stills(db: Database) -> None:
     db.script(STILLS_SCHEMA)
 
 
-MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills)]
+CHANNELS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS channels (
+    slug       TEXT PRIMARY KEY,                 -- stable id: used in URLs, settings keys and timeline_<slug>
+    enabled    INTEGER NOT NULL DEFAULT 1,       -- off: kept (and editable) but not on air, in the playlist or the guide
+    archived   INTEGER NOT NULL DEFAULT 0,       -- archived: not running at all; configuration and data are kept
+    legacy     INTEGER NOT NULL DEFAULT 0,       -- the original channel: plain settings section names, /stream.ts, /logo.png
+    position   INTEGER NOT NULL DEFAULT 0,
+    preset     TEXT NOT NULL DEFAULT '{}',       -- JSON: the channel's starting identity / schedule / interaction
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+"""
+
+
+def _m4_channels(db: Database) -> None:
+    """Channels become data. The three built-in channels are inserted with their presets, so an existing install keeps
+    exactly the channels, settings and timelines it had."""
+    import json
+    from .settings import CHANNELS
+    db.script(CHANNELS_SCHEMA)
+    if db.one("SELECT 1 FROM channels"):
+        return
+    now = time.time()
+    for pos, c in enumerate(CHANNELS):
+        preset = {k: v for k, v in c.items() if k != "slug"}
+        db.x("INSERT INTO channels(slug, enabled, archived, legacy, position, preset, created_at, updated_at) "
+             "VALUES(?,?,?,?,?,?,?,?)", (c["slug"], 1, 0, 1 if pos == 0 else 0, pos, json.dumps(preset), now, now))
+
+
+LIBRARIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS libraries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug        TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    artwork_url TEXT NOT NULL DEFAULT '',
+    genre       TEXT NOT NULL DEFAULT '',
+    era         TEXT NOT NULL DEFAULT '',
+    meta        TEXT NOT NULL DEFAULT '{}',
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS library_items (          -- a track can sit in any number of libraries: one items row
+    library_id INTEGER NOT NULL,
+    item_id    INTEGER NOT NULL,
+    added_at   REAL NOT NULL,
+    PRIMARY KEY (library_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS library_items_item ON library_items(item_id);
+CREATE TABLE IF NOT EXISTS channel_libraries (      -- a channel schedules only from the libraries assigned here
+    channel    TEXT NOT NULL,
+    library_id INTEGER NOT NULL,
+    PRIMARY KEY (channel, library_id)
+);
+"""
+
+
+def _m5_libraries(db: Database) -> None:
+    """Libraries become data. An existing install gets one "Main library" holding every music video and assigned to
+    every channel, so what each channel plays does not change until the operator splits it. Safe to run again: it only
+    fills in what is missing (a database copied from an older version arrives here with a library but no links)."""
+    db.script(LIBRARIES_SCHEMA)
+    now = time.time()
+    main = db.one("SELECT id FROM libraries ORDER BY id LIMIT 1")
+    if main is None:
+        db.x("INSERT INTO libraries(slug, name, description, created_at, updated_at) VALUES(?,?,?,?,?)",
+             ("main", "Main library", "Every music video, shared by all channels until you split it up.", now, now))
+        main = db.one("SELECT id FROM libraries WHERE slug='main'")
+    assert main is not None
+    lib = int(main["id"])
+    if not db.meta_get("default_library"):
+        db.meta_set("default_library", str(lib))
+    db.x("INSERT INTO library_items(library_id, item_id, added_at) "
+         "SELECT ?, id, added_at FROM items WHERE category='music_video' AND source<>'system' "
+         "AND id NOT IN (SELECT item_id FROM library_items)", (lib,))
+    db.x("INSERT INTO channel_libraries(channel, library_id) SELECT slug, ? FROM channels "
+         "WHERE slug NOT IN (SELECT channel FROM channel_libraries)", (lib,))
+
+
+STYLES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS styles (                 -- a named, reusable set of schedule settings
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    config      TEXT NOT NULL DEFAULT '{}',          -- JSON: only what differs from the schedule defaults
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+"""
+
+
+def _m6_styles(db: Database) -> None:
+    """Programming styles. Each existing channel's schedule (its preset plus anything saved) becomes a style named after
+    the channel, and the channel follows it with no overrides. What each channel plays does not change."""
+    import json
+    from .settings import DEFAULTS, PRIMARY, _merge, diff_config
+    db.script(STYLES_SCHEMA)
+    if "style_id" not in db.columns("channels"):
+        db.x("ALTER TABLE channels ADD COLUMN style_id INTEGER")
+    now = time.time()
+    for row in db.q("SELECT slug, legacy, preset FROM channels WHERE style_id IS NULL ORDER BY position, slug"):
+        slug = row["slug"]
+        try:
+            preset = json.loads(row["preset"] or "{}")
+        except ValueError:
+            preset = {}
+        key = "schedule" if (row["legacy"] or slug == PRIMARY) else f"{slug}:schedule"
+        saved_row = db.one("SELECT value FROM settings WHERE key=?", (key,))
+        try:
+            saved = json.loads(saved_row["value"]) if saved_row else {}
+        except ValueError:
+            saved = {}
+        full = _merge(_merge(json.loads(json.dumps(DEFAULTS["schedule"])), preset.get("schedule") or {}),
+                      saved if isinstance(saved, dict) else {})
+        cfg = diff_config(full, DEFAULTS["schedule"])
+        ckey = "channel" if (row["legacy"] or slug == PRIMARY) else f"{slug}:channel"
+        crow = db.one("SELECT value FROM settings WHERE key=?", (ckey,))
+        try:
+            saved_ch = json.loads(crow["value"]) if crow else {}
+        except ValueError:
+            saved_ch = {}
+        ident = _merge(_merge(json.loads(json.dumps(DEFAULTS["channel"])), preset.get("channel") or {}),
+                       saved_ch if isinstance(saved_ch, dict) else {})
+        name = str(ident.get("name") or slug).strip()[:80] or slug
+        base, n = name, 2
+        while db.one("SELECT 1 FROM styles WHERE name=?", (name,)):
+            name, n = f"{base} ({n})", n + 1
+        with db.tx():
+            cur = db.x("INSERT INTO styles(name, description, config, created_at, updated_at) VALUES(?,?,?,?,?)",
+                       (name, f"The programming {base} had when styles were introduced.", json.dumps(cfg), now, now))
+            db.x("UPDATE channels SET style_id=? WHERE slug=?", (int(cur.lastrowid), slug))
+            db.x("DELETE FROM settings WHERE key=?", (key,))     # now part of the style: no overrides
+
+
+INTERSTITIALS = ("ident", "bumper", "interstitial", "promo")
+
+ASSETS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS channel_assets (         -- which channels an ident, bumper or promo may air on
+    channel TEXT NOT NULL,
+    item_id INTEGER NOT NULL,
+    role    TEXT NOT NULL DEFAULT 'ident',          -- the asset's category when it was attached
+    PRIMARY KEY (channel, item_id)
+);
+CREATE INDEX IF NOT EXISTS channel_assets_item ON channel_assets(item_id);
+"""
+
+
+def _m7_assets(db: Database) -> None:
+    """Idents, bumpers and promos attach to channels explicitly. What the old per-item channel list allowed (empty = every
+    channel) is turned into attachments, so every channel keeps exactly the interstitials it had. The old column is kept
+    but no longer read for them."""
+    db.script(ASSETS_SCHEMA)
+    marks = ",".join("?" * len(INTERSTITIALS))
+    slugs = [r["slug"] for r in db.q("SELECT slug FROM channels")]
+    for it in db.q(f"SELECT id, category, channels FROM items WHERE category IN ({marks}) AND source<>'system'", INTERSTITIALS):
+        wanted = [c for c in (it["channels"] or "").split(",") if c] or slugs
+        for slug in wanted:
+            if slug in slugs:
+                db.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                     (slug, it["id"], it["category"]))
+
+
+AI_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ai_jobs (                -- an AI-assisted curation run
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind             TEXT NOT NULL DEFAULT 'curate',
+    prompt           TEXT NOT NULL,
+    params           TEXT NOT NULL DEFAULT '{}',    -- JSON: the controls the administrator set
+    plan             TEXT NOT NULL DEFAULT '{}',    -- JSON: what the model said it would do
+    status           TEXT NOT NULL DEFAULT 'queued', -- queued | running | completed | cancelled | failed | interrupted
+    target           INTEGER NOT NULL DEFAULT 50,
+    found            INTEGER NOT NULL DEFAULT 0,    -- candidates that are worth reviewing so far
+    batches          INTEGER NOT NULL DEFAULT 0,
+    library_id       INTEGER,                       -- where approved tracks are imported by default
+    usage            TEXT NOT NULL DEFAULT '{}',    -- JSON: provider requests and tokens
+    note             TEXT NOT NULL DEFAULT '',
+    error            TEXT NOT NULL DEFAULT '',
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    created_at       REAL NOT NULL,
+    updated_at       REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_candidates (          -- a proposed track: names from the model, video from YouTube
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id       INTEGER NOT NULL,
+    batch        INTEGER NOT NULL DEFAULT 0,
+    artist       TEXT NOT NULL DEFAULT '',
+    title        TEXT NOT NULL DEFAULT '',
+    year         INTEGER,
+    genre        TEXT NOT NULL DEFAULT '',
+    video_id     TEXT,                              -- only ever taken from a YouTube result
+    url          TEXT NOT NULL DEFAULT '',
+    duration     REAL NOT NULL DEFAULT 0,
+    thumbnail    TEXT NOT NULL DEFAULT '',
+    found_title  TEXT NOT NULL DEFAULT '',          -- the YouTube video's own title
+    channel      TEXT NOT NULL DEFAULT '',
+    confidence   REAL NOT NULL DEFAULT 0,
+    warnings     TEXT NOT NULL DEFAULT '[]',
+    alternatives TEXT NOT NULL DEFAULT '[]',        -- other YouTube results the administrator can switch to
+    status       TEXT NOT NULL DEFAULT 'proposed',  -- proposed | approved | rejected | imported | duplicate
+    item_id      INTEGER,
+    created_at   REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_candidates_job ON ai_candidates(job_id, status);
+"""
+
+
+def _m8_ai(db: Database) -> None:
+    db.script(AI_SCHEMA)
+
+
+MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries),
+              (6, _m6_styles), (7, _m7_assets), (8, _m8_ai)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -218,7 +429,7 @@ except ImportError:                     # pragma: no cover - psycopg is only nee
     IntegrityError = (sqlite3.IntegrityError,)
 
 # Tables whose primary key is an `id` the application reads back after INSERT (cursor.lastrowid).
-ID_TABLES = {"items", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
+ID_TABLES = {"items", "libraries", "styles", "ai_jobs", "ai_candidates", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
 
 
 class Database:
@@ -257,12 +468,17 @@ class Database:
     # -- shared -------------------------------------------------------------
     def _migrate(self) -> None:
         have = int(self.meta_get("schema_version", "0") or 0)
+        if 0 < have < SCHEMA_VERSION:
+            self._backup(have)
         for version, fn in MIGRATIONS:
             if version > have:
                 # Migrations are idempotent (IF NOT EXISTS / column checks); the version is recorded last,
                 # so a crash part-way simply re-runs that step on the next start.
                 fn(self)
                 self.meta_set("schema_version", str(version))
+
+    def _backup(self, from_version: int) -> None:
+        """A safety copy before an existing database is upgraded (SQLite only; PostgreSQL has its own tooling)."""
 
     def schema_version(self) -> int:
         return int(self.meta_get("schema_version", "0") or 0)
@@ -288,12 +504,65 @@ class Database:
         return dict(r) if r else None
 
     def insert_item(self, **f: Any) -> int:
+        """Add an item. A music video also joins `libraries` (ids; default: the default library), because a channel
+        only plays from the libraries it is assigned. Pass libraries=[] to leave it in none."""
+        libs = f.pop("libraries", None)
         f = {k: v for k, v in f.items() if k in self.ITEM_FIELDS}
         f["added_at"] = time.time()
         cols = ",".join(f)
         cur = self.x(f"INSERT INTO items({cols}) VALUES({','.join('?' * len(f))})", f.values())
+        item_id = int(cur.lastrowid)
+        if f.get("category", "music_video") == "music_video" and f.get("source") != "system":
+            self.link_item(item_id, libs)
+        elif f.get("category") in INTERSTITIALS and f.get("source") != "system":
+            self.sync_assets(item_id)
         self.library_version += 1
-        return int(cur.lastrowid)
+        return item_id
+
+    def default_library_id(self) -> int | None:
+        v = self.meta_get("default_library")
+        if v and self.one("SELECT 1 FROM libraries WHERE id=?", (int(v),)):
+            return int(v)
+        r = self.one("SELECT id FROM libraries ORDER BY id LIMIT 1")
+        return int(r["id"]) if r else None
+
+    def link_item(self, item_id: int, libraries: Iterable[int] | None = None) -> None:
+        """Put an item in libraries (None: the default one). Already being there is fine."""
+        ids = [self.default_library_id()] if libraries is None else list(libraries)
+        now = time.time()
+        for lid in ids:
+            if lid is not None:
+                self.x("INSERT INTO library_items(library_id, item_id, added_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                       (lid, item_id, now))
+        self.library_version += 1
+
+    # -- channel assets -------------------------------------------------------
+    def sync_assets(self, item_id: int) -> None:
+        """Attach an interstitial to the channels its channel list names (empty: every channel), or detach a
+        non-interstitial. Used where items are created or edited with the old list."""
+        row = self.one("SELECT category, channels, source FROM items WHERE id=?", (item_id,))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
+        if row and row["category"] in INTERSTITIALS and row["source"] != "system":
+            every = [r["slug"] for r in self.q("SELECT slug FROM channels")]
+            named = [c for c in (row["channels"] or "").split(",") if c]
+            for slug in [c for c in (named or every) if c in every]:
+                self.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                       (slug, item_id, row["category"]))
+        self.library_version += 1
+
+    def asset_channels(self, item_id: int) -> list[str]:
+        return [r["channel"] for r in self.q("SELECT channel FROM channel_assets WHERE item_id=? ORDER BY channel", (item_id,))]
+
+    def set_asset_channels(self, item_id: int, slugs: Iterable[str]) -> list[str]:
+        """Attach an interstitial to exactly these channels. The item's channel list is kept in step with it."""
+        row = self.one("SELECT category FROM items WHERE id=?", (item_id,))
+        keep = sorted(set(slugs))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
+        for slug in keep:
+            self.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?)", (slug, item_id, row["category"] if row else "ident"))
+        self.x("UPDATE items SET channels=? WHERE id=?", (",".join(keep), item_id))
+        self.library_version += 1
+        return keep
 
     def update_item(self, item_id: int, **f: Any) -> None:
         allowed = set(self.ITEM_FIELDS) | {"play_count", "last_played"}
@@ -302,11 +571,17 @@ class Database:
             return
         sets = ",".join(f"{k}=?" for k in f)
         self.x(f"UPDATE items SET {sets} WHERE id=?", (*f.values(), item_id))
+        if f.get("category") == "music_video" and not self.one("SELECT 1 FROM library_items WHERE item_id=?", (item_id,)):
+            self.link_item(item_id)        # an ident re-filed as a music video must not become unschedulable
+        if "channels" in f or "category" in f:
+            self.sync_assets(item_id)
         self.library_version += 1
 
     def delete_item(self, item_id: int) -> None:
         self.x("DELETE FROM items WHERE id=?", (item_id,))
         self.x("DELETE FROM stills WHERE item_id=?", (item_id,))
+        self.x("DELETE FROM library_items WHERE item_id=?", (item_id,))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
         self.library_version += 1
 
 
@@ -339,6 +614,22 @@ class SqliteDB(Database):
         self.script(SCHEMA)
         self.library_version = 0   # bumped on any item change; lets the scheduler cache candidates
         self._migrate()
+
+    def _backup(self, from_version: int) -> None:
+        if self.path == ":memory:":
+            return
+        dest = Path(f"{self.path}.pre-v{SCHEMA_VERSION}")
+        if dest.exists():
+            return
+        try:
+            out = sqlite3.connect(str(dest))
+            try:
+                self.conn.backup(out)       # a consistent copy, even in WAL mode
+            finally:
+                out.close()
+        except (sqlite3.Error, OSError) as e:  # noqa: BLE001 - a failed backup must not stop the upgrade
+            import logging
+            logging.getLogger("db").warning("could not back up the database before upgrading: %s", e)
 
     def q(self, sql: str, args: Iterable[Any] = ()) -> list[sqlite3.Row]:
         return self.conn.execute(sql, tuple(args)).fetchall()

@@ -19,12 +19,14 @@ def _list(channels) -> list[dict]:
 
 def stream_path(ch: dict) -> str:
     slug = ch.get("slug") or "kerrang"
-    return "/stream.ts" if slug == "kerrang" else f"/stream/{slug}.ts"
+    legacy = ch.get("legacy", slug == "kerrang")        # the original channel keeps /stream.ts and /logo.png
+    return "/stream.ts" if legacy else f"/stream/{slug}.ts"
 
 
 def logo_url(ch: dict, base_url: str) -> str:
     slug = ch.get("slug") or "kerrang"
-    return ch.get("logo_url") or base_url + ("/logo.png" if slug == "kerrang" else f"/logo/{slug}.png")
+    legacy = ch.get("legacy", slug == "kerrang")
+    return ch.get("logo_url") or base_url + ("/logo.png" if legacy else f"/logo/{slug}.png")
 
 
 def keyed(url: str, apikey: str) -> str:
@@ -77,7 +79,7 @@ def xmltv(channels, base_url: str, now: float | None = None) -> str:
         end = now + hours * 3600
         cid = quoteattr(str(channel["id"]))
         lang = quoteattr(str(channel.get("language") or "en"))
-        title = escape(str(channel.get("epg_title") or "Non Stop Kerrang TV"))
+        title = escape(str(channel.get("epg_title") or f"Non Stop {channel.get('name') or 'TV'}"))
         desc = escape(str(channel.get("epg_description") or ""))
         t = start
         while t < end:

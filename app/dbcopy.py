@@ -22,8 +22,9 @@ from .scheduler import create_timeline_table
 
 SKIP = {"sessions", "rate_hits"}
 # parents before children
-ORDER = ["items", "settings", "meta", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks",
-         "requests", "stills"]
+ORDER = ["items", "channel_assets", "settings", "meta", "styles", "channels", "libraries", "library_items", "channel_libraries", "ai_jobs", "ai_candidates", "users", "polls",
+         "poll_choices", "poll_votes", "messages", "blocks", "requests", "stills"]
+SEEDED = ("settings", "meta", "styles", "channels", "libraries", "library_items", "channel_libraries")   # the new database has its own
 
 
 def copy(src_path: Path, dst: Database) -> dict[str, int]:
@@ -43,9 +44,11 @@ def copy(src_path: Path, dst: Database) -> dict[str, int]:
     counts: dict[str, int] = {}
     with dst.tx():
         for t in [*ORDER, *timelines]:
+            if t == "styles" and "styles" not in names and "channels" in names:
+                dst.x("DELETE FROM styles")         # the copied channels follow no style yet: the upgrade makes theirs
             if t not in names or t in SKIP:
                 continue
-            if t in ("settings", "meta"):
+            if t in SEEDED:
                 dst.x(f"DELETE FROM {t}")                                             # the new database's own defaults
             cols = [c[0] for c in src.execute(f"SELECT * FROM {t} LIMIT 0").description]
             have = dst.columns(t)

@@ -14,12 +14,14 @@ REL_PATH = "idents/station-ident.mp4"
 SECONDS = 5
 
 
-def rel_path(channel: str = "kerrang") -> str:
-    return REL_PATH if channel == "kerrang" else f"idents/station-ident-{channel}.mp4"
+def rel_path(channel: str = "kerrang", legacy: bool | None = None) -> str:
+    legacy = channel == "kerrang" if legacy is None else legacy
+    return REL_PATH if legacy else f"idents/station-ident-{channel}.mp4"
 
 
-async def ensure_builtin_ident(ffmpeg: str, logo: Path, media_dir: Path, channel: str = "kerrang") -> Path | None:
-    out = media_dir / rel_path(channel)
+async def ensure_builtin_ident(ffmpeg: str, logo: Path, media_dir: Path, channel: str = "kerrang",
+                               legacy: bool | None = None) -> Path | None:
+    out = media_dir / rel_path(channel, legacy)
     if out.is_file() and out.stat().st_size > 1000:
         return out
     out.parent.mkdir(parents=True, exist_ok=True)

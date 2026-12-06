@@ -23,6 +23,12 @@ def stream_path(ch: dict) -> str:
     return "/stream.ts" if legacy else f"/stream/{slug}.ts"
 
 
+def radio_path(ch: dict) -> str:
+    slug = ch.get("slug") or "kerrang"
+    legacy = ch.get("legacy", slug == "kerrang")
+    return "/radio.aac" if legacy else f"/radio/{slug}.aac"
+
+
 def logo_url(ch: dict, base_url: str) -> str:
     slug = ch.get("slug") or "kerrang"
     legacy = ch.get("legacy", slug == "kerrang")
@@ -45,6 +51,17 @@ def m3u(channels, base_url: str, apikey: str = "") -> str:
             f'{name.replace(",", " ")}',
             keyed(base_url + stream_path(channel), apikey),
         ]
+    return "\n".join(lines) + "\n"
+
+
+def radio_m3u(channels, base_url: str, apikey: str = "") -> str:
+    """The same channels as the TV playlist, pointing at their audio-only feeds."""
+    lines = ["#EXTM3U"]
+    for channel in _list(channels):
+        name = _attr(channel["name"])
+        lines += [f'#EXTINF:-1 tvg-id="{_attr(channel["id"])}" tvg-logo="{_attr(logo_url(channel, base_url))}" '
+                  f'group-title="Radio",{name.replace(",", " ")}',
+                  keyed(base_url + radio_path(channel), apikey)]
     return "\n".join(lines) + "\n"
 
 

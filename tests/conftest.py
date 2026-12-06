@@ -196,12 +196,12 @@ def clips(tmp_path_factory) -> dict[str, Path]:
 
 
 API_KEY = "test-api-key-0123456789"
-FEED_PATHS = ("/playlist.m3u", "/epg.xml", "/stream.ts", "/stream")
+FEED_PATHS = ("/playlist.m3u", "/radio.m3u", "/radio.aac", "/epg.xml", "/stream.ts", "/stream")
 
 
 def is_feed_path(path: str) -> bool:
     p = path.split("?")[0]
-    return p in FEED_PATHS or p.startswith("/stream/")
+    return p in FEED_PATHS or p.startswith(("/stream/", "/radio/"))
 
 
 def make_config(tmp_path: Path) -> Config:

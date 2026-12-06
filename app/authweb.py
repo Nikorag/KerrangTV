@@ -15,17 +15,17 @@ log = logging.getLogger("auth")
 PUBLIC_DIR = Path(__file__).parent / "public"
 
 # Reachable without a session. Everything else - the control room, /api/*, /static/ - needs one.
-OPEN_PATHS = {"/playlist.m3u", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png",
+OPEN_PATHS = {"/playlist.m3u", "/radio.m3u", "/radio.aac", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png",
               "/login", "/setup", "/auth/oidc/login", "/auth/oidc/callback", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/favicon.ico"}
 # Players cannot log in (streams, logos); /api/v1/public, /i/, /v/ and /p/ are the audience's.
-OPEN_PREFIXES = ("/stream/", "/logo/", "/api/v1/public/", "/i/", "/v/", "/p/")
+OPEN_PREFIXES = ("/stream/", "/radio/", "/logo/", "/api/v1/public/", "/i/", "/v/", "/p/")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 SESSION_KEY = web.AppKey("session", dict)
 
 
 def is_feed(path: str) -> bool:
     """The endpoints IPTV players use. Open to sessions, but every request must carry ?apikey=."""
-    return path in ("/playlist.m3u", "/epg.xml", "/stream.ts", "/stream") or path.startswith("/stream/")
+    return path in ("/playlist.m3u", "/radio.m3u", "/radio.aac", "/epg.xml", "/stream.ts", "/stream") or path.startswith(("/stream/", "/radio/"))
 
 
 def is_open(path: str) -> bool:

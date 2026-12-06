@@ -692,7 +692,9 @@ class Broadcaster:
         bottom = max(0, int(self.settings["stream"]["caption_margin_y"])) + lift     # clear of the QR badge
         fade = 0.4
         alpha = f"if(lt(t,{a + fade:.2f}),(t-{a:.2f})/{fade},if(gt(t,{b - fade:.2f}),({b:.2f}-t)/{fade},1))"
-        lines = [(artist.upper(), big, "white", "black@0.78"), (title, small, "black", "white@0.9")]
+        look = self.settings["stream"]
+        ink, plate = str(look.get("caption_color") or "#FFFFFF"), str(look.get("caption_box_color") or "#000000")
+        lines = [(artist.upper(), big, ink, f"{plate}@0.78"), (title, small, plate, f"{ink}@0.9")]
         lines = [ln for ln in lines if ln[0]]
         out, y = "", h - bottom
         for i, (text, size, colour, box) in reversed(list(enumerate(lines))):
@@ -813,7 +815,7 @@ class Broadcaster:
                  "-muxdelay", "0", "-muxpreload", "0", "-max_interleave_delta", "0",
                  "-mpegts_flags", "+resend_headers+initial_discontinuity", "-pat_period", "0.2",
                  "-mpegts_service_id", "1", "-metadata", f"service_name={self.settings['channel']['name']}",
-                 "-metadata", "service_provider=Kerrang00s", "-f", "mpegts", "pipe:1"]
+                 "-metadata", "service_provider=" + str(self.settings["channel"]["name"]).replace(",", " ")[:60], "-f", "mpegts", "pipe:1"]
         return args
 
     def slate_cmd(self, seconds: float, ts_offset: float) -> list[str]:

@@ -137,9 +137,10 @@ class Scheduler:
                 f"SELECT {cols} FROM items WHERE category='music_video' AND {ELIGIBLE} AND weight>0 AND id IN "
                 "(SELECT li.item_id FROM library_items li JOIN channel_libraries cl ON cl.library_id=li.library_id "
                 "WHERE cl.channel=?)", (self.channel,)))
-            self._inters = mine(self.db.q(
-                f"SELECT {cols} FROM items WHERE category IN ({marks}) AND {ELIGIBLE} AND weight>0",
-                INTERSTITIAL_CATEGORIES))
+            # idents, bumpers and promos: only those attached to this channel
+            self._inters = [dict(d) for d in self.db.q(
+                f"SELECT {cols} FROM items WHERE category IN ({marks}) AND {ELIGIBLE} AND weight>0 AND id IN "
+                "(SELECT item_id FROM channel_assets WHERE channel=?)", (*INTERSTITIAL_CATEGORIES, self.channel))]
             self._pool_version = self.db.library_version
         return self._videos, self._inters
 

@@ -342,8 +342,36 @@ def _m6_styles(db: Database) -> None:
             db.x("DELETE FROM settings WHERE key=?", (key,))     # now part of the style: no overrides
 
 
+INTERSTITIALS = ("ident", "bumper", "interstitial", "promo")
+
+ASSETS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS channel_assets (         -- which channels an ident, bumper or promo may air on
+    channel TEXT NOT NULL,
+    item_id INTEGER NOT NULL,
+    role    TEXT NOT NULL DEFAULT 'ident',          -- the asset's category when it was attached
+    PRIMARY KEY (channel, item_id)
+);
+CREATE INDEX IF NOT EXISTS channel_assets_item ON channel_assets(item_id);
+"""
+
+
+def _m7_assets(db: Database) -> None:
+    """Idents, bumpers and promos attach to channels explicitly. What the old per-item channel list allowed (empty = every
+    channel) is turned into attachments, so every channel keeps exactly the interstitials it had. The old column is kept
+    but no longer read for them."""
+    db.script(ASSETS_SCHEMA)
+    marks = ",".join("?" * len(INTERSTITIALS))
+    slugs = [r["slug"] for r in db.q("SELECT slug FROM channels")]
+    for it in db.q(f"SELECT id, category, channels FROM items WHERE category IN ({marks}) AND source<>'system'", INTERSTITIALS):
+        wanted = [c for c in (it["channels"] or "").split(",") if c] or slugs
+        for slug in wanted:
+            if slug in slugs:
+                db.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                     (slug, it["id"], it["category"]))
+
+
 MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries),
-              (6, _m6_styles)]
+              (6, _m6_styles), (7, _m7_assets)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -438,6 +466,8 @@ class Database:
         item_id = int(cur.lastrowid)
         if f.get("category", "music_video") == "music_video" and f.get("source") != "system":
             self.link_item(item_id, libs)
+        elif f.get("category") in INTERSTITIALS and f.get("source") != "system":
+            self.sync_assets(item_id)
         self.library_version += 1
         return item_id
 
@@ -458,6 +488,34 @@ class Database:
                        (lid, item_id, now))
         self.library_version += 1
 
+    # -- channel assets -------------------------------------------------------
+    def sync_assets(self, item_id: int) -> None:
+        """Attach an interstitial to the channels its channel list names (empty: every channel), or detach a
+        non-interstitial. Used where items are created or edited with the old list."""
+        row = self.one("SELECT category, channels, source FROM items WHERE id=?", (item_id,))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
+        if row and row["category"] in INTERSTITIALS and row["source"] != "system":
+            every = [r["slug"] for r in self.q("SELECT slug FROM channels")]
+            named = [c for c in (row["channels"] or "").split(",") if c]
+            for slug in [c for c in (named or every) if c in every]:
+                self.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                       (slug, item_id, row["category"]))
+        self.library_version += 1
+
+    def asset_channels(self, item_id: int) -> list[str]:
+        return [r["channel"] for r in self.q("SELECT channel FROM channel_assets WHERE item_id=? ORDER BY channel", (item_id,))]
+
+    def set_asset_channels(self, item_id: int, slugs: Iterable[str]) -> list[str]:
+        """Attach an interstitial to exactly these channels. The item's channel list is kept in step with it."""
+        row = self.one("SELECT category FROM items WHERE id=?", (item_id,))
+        keep = sorted(set(slugs))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
+        for slug in keep:
+            self.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?)", (slug, item_id, row["category"] if row else "ident"))
+        self.x("UPDATE items SET channels=? WHERE id=?", (",".join(keep), item_id))
+        self.library_version += 1
+        return keep
+
     def update_item(self, item_id: int, **f: Any) -> None:
         allowed = set(self.ITEM_FIELDS) | {"play_count", "last_played"}
         f = {k: v for k, v in f.items() if k in allowed}
@@ -467,12 +525,15 @@ class Database:
         self.x(f"UPDATE items SET {sets} WHERE id=?", (*f.values(), item_id))
         if f.get("category") == "music_video" and not self.one("SELECT 1 FROM library_items WHERE item_id=?", (item_id,)):
             self.link_item(item_id)        # an ident re-filed as a music video must not become unschedulable
+        if "channels" in f or "category" in f:
+            self.sync_assets(item_id)
         self.library_version += 1
 
     def delete_item(self, item_id: int) -> None:
         self.x("DELETE FROM items WHERE id=?", (item_id,))
         self.x("DELETE FROM stills WHERE item_id=?", (item_id,))
         self.x("DELETE FROM library_items WHERE item_id=?", (item_id,))
+        self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
         self.library_version += 1
 
 

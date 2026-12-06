@@ -24,6 +24,7 @@ from .db import Database
 from .settings import CHANNEL_SECTIONS, ChannelSettings, Settings
 from .streamer import Broadcaster, FFmpegCaps
 from .scheduler import Scheduler
+from .assets import Assets
 from .styles import Styles
 
 log = logging.getLogger("channels")
@@ -123,6 +124,7 @@ class ChannelRegistry:
         self.store = ChannelStore(db)
         self.catalogue: Catalogue | None = None     # set by create_app: the libraries a channel is assigned to
         self.styles: Styles | None = None           # set by create_app: the programming styles
+        self.assets: Assets | None = None           # set by create_app: idents, bumpers and promos per channel
 
     # -- start-up ------------------------------------------------------------
     def load(self) -> None:
@@ -159,6 +161,7 @@ class ChannelRegistry:
         libs = [{"id": r["id"], "name": r["name"], "slug": r["slug"], "tracks": r["tracks"], "playable": r["playable"]}
                 for r in (self.catalogue.channel_libraries(row["slug"]) if self.catalogue else [])]
         out["libraries"] = libs
+        out["assets"] = (self.db.one("SELECT COUNT(*) c FROM channel_assets WHERE channel=?", (row["slug"],)) or {"c": 0})["c"]
         view = ch.settings if ch else self._view(row)
         st = view.style_row()
         out["style"] = {"id": st["id"], "name": st["name"]} if st else None
@@ -263,6 +266,11 @@ class ChannelRegistry:
         for lid in dict.fromkeys(lib_ids):
             self.db.x("INSERT INTO channel_libraries(channel, library_id) VALUES(?,?)", (slug, lid))
         ch = self._start(row)
+        if self.assets is not None:     # a copy airs what its source airs; a blank channel what every channel shares
+            if source:
+                self.assets.copy_all(source, slug)
+            else:
+                self.assets.attach(slug, self.assets.shared_ids(exclude=slug))
         if src_logo is not None:
             shutil.copyfile(src_logo, ch.broadcaster.custom_logo_path)
         ch.sched.ensure()
@@ -375,6 +383,7 @@ class ChannelRegistry:
             for t in ("polls", "messages", "requests"):
                 d.x(f"DELETE FROM {t} WHERE channel=?", (slug,))
             d.x("DELETE FROM channel_libraries WHERE channel=?", (slug,))
+            d.x("DELETE FROM channel_assets WHERE channel=?", (slug,))
             if SLUG.fullmatch(slug):
                 d.x(f"DROP TABLE IF EXISTS timeline_{slug}")
             self.store.remove(slug)

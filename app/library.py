@@ -15,7 +15,7 @@ from typing import Any
 
 from . import stills
 from .db import Database
-from .settings import CATEGORIES, CHANNELS, Settings
+from .settings import CATEGORIES, CHANNELS, INTERSTITIAL_CATEGORIES, Settings
 from .catalogue import resolve_library
 from .youtube import YouTube, YouTubeError, parse_playlist_id, parse_video_id, thumb_url, watch_url
 
@@ -160,8 +160,11 @@ class Library:
             where.append("id IN (SELECT item_id FROM library_items WHERE library_id=?)")
             args.append(int(library))
         if channel:
-            where.append("(channels = '' OR (',' || channels || ',') LIKE ?)")
-            args.append(f"%,{channel},%")
+            # interstitials follow their attachments; music videos the item's own channel list
+            where.append("((category IN ('ident','bumper','interstitial','promo') AND id IN "
+                         "(SELECT item_id FROM channel_assets WHERE channel=?)) OR (category NOT IN "
+                         "('ident','bumper','interstitial','promo') AND (channels = '' OR (',' || channels || ',') LIKE ?)))")
+            args += [channel, f"%,{channel},%"]
         if q:
             where.append("(title LIKE ? OR artist LIKE ? OR video_id = ?)")
             args += [f"%{q}%", f"%{q}%", q]
@@ -182,8 +185,18 @@ class Library:
                  "duration": "duration", "checked": "last_checked", "status": "status, artist COLLATE NOCASE"}.get(sort, "artist COLLATE NOCASE")
         w = (" WHERE " + " AND ".join(where)) if where else ""
         total = self.db.one(f"SELECT COUNT(*) c FROM items{w}", args)["c"]
-        rows = self.db.q(f"SELECT * FROM items{w} ORDER BY {order} LIMIT ? OFFSET ?", (*args, int(limit), int(offset)))
-        return {"total": total, "items": [dict(r) for r in rows]}
+        rows = [dict(r) for r in self.db.q(f"SELECT * FROM items{w} ORDER BY {order} LIMIT ? OFFSET ?",
+                                           (*args, int(limit), int(offset)))]
+        inter = [r["id"] for r in rows if r["category"] in INTERSTITIAL_CATEGORIES]
+        if inter:       # an ident's channel list is what it is attached to
+            marks = ",".join("?" * len(inter))
+            att: dict[int, list[str]] = {}
+            for a in self.db.q(f"SELECT item_id, channel FROM channel_assets WHERE item_id IN ({marks}) ORDER BY channel", inter):
+                att.setdefault(a["item_id"], []).append(a["channel"])
+            for r in rows:
+                if r["id"] in att or r["category"] in INTERSTITIAL_CATEGORIES:
+                    r["channels"] = ",".join(att.get(r["id"], []))
+        return {"total": total, "items": rows}
 
     def counts(self) -> dict[str, int]:
         r = self.db.one("""
@@ -433,7 +446,7 @@ class Library:
             stem = f.stem.replace("_", " ")
             artist, _, title = stem.partition(" - ")
             if not title:
-                artist, title = ("" if cat == "music_video" else "Kerrang! TV"), stem
+                artist, title = ("" if cat == "music_video" else "Station"), stem
             self.add_record({"source": "local", "location": rel, "title": title, "artist": artist, "duration": dur,
                              "category": cat, "status": "ok"}, via="local-scan")
             added += 1

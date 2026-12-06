@@ -204,7 +204,7 @@ let CH=new URLSearchParams(location.search).get("channel")||localStorage.getItem
 const cq=p=>p+(p.includes("?")?"&":"?")+"channel="+encodeURIComponent(CH);        // address the selected channel
 const chName=slug=>(META.channels.find(c=>c.slug===slug)||{name:slug}).name;
 const logoSrc=slug=>`/logo/${encodeURIComponent(slug)}.png`;
-const chanText=v=>!v?'<span class="dim">all</span>':v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
+const chanText=(v,cat)=>!v?`<span class="dim">${["ident","bumper","interstitial","promo"].includes(cat)?"none":"all"}</span>`:v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
 function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="${c.slug}" class="${c.slug===CH?"on":""}" style="${c.enabled===false?"opacity:.5":""}">${esc(c.name)}</button>`).join("");$("#hdr-logo").src=logoSrc(CH)}
 async function setChan(slug){if(slug===CH)return;CH=slug;localStorage.setItem("channel",CH);$("#set-forms").innerHTML="";drawChan();try{await loadSettings()}catch(e){}refresh()}
 $("#chan").onclick=e=>{if(e.target.dataset.ch)setChan(e.target.dataset.ch)};
@@ -268,7 +268,7 @@ async function loadLib(){
   $("#lib-count").textContent=`${d.total} item${d.total===1?"":"s"}`;
   $("#pg").textContent=`Page ${page+1} of ${Math.max(1,Math.ceil(d.total/PER))}`;
   $("#lib").innerHTML=`<tr><th><input type="checkbox" id="sel-all"></th><th></th><th>Artist</th><th>Title</th><th>Year</th><th>Genre</th><th>Category</th><th>Channels</th><th class="n">Length</th><th class="n">Weight</th><th class="n">Plays</th><th>Status</th><th>Checked</th><th>On</th><th></th></tr>`
-   +d.items.map(i=>`<tr class="${i.enabled?"":"off"}" data-id="${i.id}"><td><input type="checkbox" class="sel" value="${i.id}"></td><td>${thumb(i)}</td><td>${esc(i.artist)}</td><td>${esc(i.title)||'<span class="dim">(untitled)</span>'}</td><td>${i.year||""}</td><td>${esc(i.genre)}</td><td><span class="badge cat">${catLabel(i.category)}</span></td><td>${chanText(i.channels)}</td><td class="n">${dur(i.duration)}</td><td class="n">${i.weight}</td><td class="n">${i.play_count}</td><td>${statusBadge(i)}</td><td class="small dim">${ago(i.last_checked)}</td><td><input type="checkbox" class="tog" ${i.enabled?"checked":""}></td><td><button class="b ed">Edit</button></td></tr>`).join("");
+   +d.items.map(i=>`<tr class="${i.enabled?"":"off"}" data-id="${i.id}"><td><input type="checkbox" class="sel" value="${i.id}"></td><td>${thumb(i)}</td><td>${esc(i.artist)}</td><td>${esc(i.title)||'<span class="dim">(untitled)</span>'}</td><td>${i.year||""}</td><td>${esc(i.genre)}</td><td><span class="badge cat">${catLabel(i.category)}</span></td><td>${chanText(i.channels,i.category)}</td><td class="n">${dur(i.duration)}</td><td class="n">${i.weight}</td><td class="n">${i.play_count}</td><td>${statusBadge(i)}</td><td class="small dim">${ago(i.last_checked)}</td><td><input type="checkbox" class="tog" ${i.enabled?"checked":""}></td><td><button class="b ed">Edit</button></td></tr>`).join("");
   LIB=Object.fromEntries(d.items.map(i=>[i.id,i]));
 }
 let LIB={};

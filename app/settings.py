@@ -18,6 +18,9 @@ DEFAULTS: dict[str, Any] = {
         "epg_block_minutes": 60,
         "epg_hours": 48,
         "language": "en",
+        # This channel's own look: any of BRANDING_KEYS, overriding the shared stream setting of the same name
+        # (logo placement and opacity, caption timing, margins, font, colours). Empty = the shared look.
+        "branding": {},
     },
     "stream": {
         "mode": "overlay",              # overlay = SD encode + logo ; copy = remux only, no logo
@@ -41,6 +44,8 @@ DEFAULTS: dict[str, Any] = {
         "caption_margin_x": 36,         # px from left edge
         "caption_margin_y": 44,         # px from bottom edge
         "caption_font": "",             # path to a .ttf/.otf; empty = bundled DejaVu Sans Bold
+        "caption_color": "#FFFFFF",     # artist line text, and the title line's background
+        "caption_box_color": "#000000", # artist line background, and the title line's text
         "idle_timeout": 20,             # seconds to keep encoding after the last viewer leaves
         "max_clients": 20,
         "stall_timeout": 25,            # seconds without output before ffmpeg is restarted
@@ -196,7 +201,7 @@ PRIMARY = CHANNELS[0]["slug"]
 CHANNEL_SECTIONS = ("channel", "schedule", "interaction")     # per channel; "stream", "checks" and "audience" are shared
 
 
-WHOLE_KEYS = ("genre_weights", "artist_weights", "decade_weights", "track_weights")    # name -> weight maps are replaced, not merged, so entries can be removed
+WHOLE_KEYS = ("genre_weights", "artist_weights", "decade_weights", "track_weights", "branding")    # name -> weight maps are replaced, not merged, so entries can be removed
 
 
 def _merge(base: Any, over: Any) -> Any:
@@ -214,6 +219,10 @@ def diff_config(new: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
 
 
 SCHEDULE_KEYS = frozenset(DEFAULTS["schedule"])
+BRANDING_KEYS = frozenset({
+    "logo_enabled", "logo_width_pct", "logo_margin_x", "logo_margin_y", "logo_opacity",
+    "caption_enabled", "caption_start", "caption_seconds", "caption_margin_x", "caption_margin_y", "caption_font",
+    "caption_color", "caption_box_color"})
 
 
 class Settings:
@@ -317,6 +326,11 @@ class ChannelSettings:
         return self._cache
 
     def __getitem__(self, section: str) -> dict[str, Any]:
+        if section == "stream":
+            # what the streamer and encoder see: the shared stream settings with this channel's own look on top
+            look = self.all()["channel"].get("branding") or {}
+            if look:
+                return {**self.all()["stream"], **{k: v for k, v in look.items() if k in BRANDING_KEYS}}
         return self.all()[section]
 
     def _put(self, key: str, value: Any) -> None:
@@ -361,6 +375,16 @@ def validate(patch: dict[str, Any]) -> None:
     num("stream", "logo_margin_x", 0, 1000); num("stream", "logo_margin_y", 0, 1000)
     num("stream", "caption_start", 0, 600); num("stream", "caption_seconds", 2, 120)
     num("stream", "caption_margin_x", 0, 1000); num("stream", "caption_margin_y", 0, 1000)
+    _validate_look(patch.get("stream") or {}, "stream")
+    look = (patch.get("channel") or {}).get("branding")
+    if look is not None:
+        if not isinstance(look, dict):
+            raise ValueError("channel.branding must be an object")
+        bad = sorted(set(look) - BRANDING_KEYS)
+        if bad:
+            raise ValueError(f"unknown branding setting: {', '.join(bad)}")
+        validate({"stream": look})
+        _validate_look(look, "channel.branding")
     num("stream", "idle_timeout", 0, 3600); num("stream", "max_clients", 1, 500)
     num("stream", "stall_timeout", 5, 300); num("stream", "source_max_height", 144, 2160)
     num("schedule", "repeat_minutes", 0, 100000); num("schedule", "artist_gap", 0, 500)
@@ -399,6 +423,16 @@ def validate(patch: dict[str, Any]) -> None:
         if k in ch and not str(ch[k]).strip():
             raise ValueError(f"channel.{k} must not be empty")
 
+
+
+def _validate_look(d: dict[str, Any], where: str) -> None:
+    import re
+    for k in ("caption_color", "caption_box_color"):
+        if k in d and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(d[k])):
+            raise ValueError(f"{where}.{k} must be a colour like #FFFFFF")
+    for k in ("logo_enabled", "caption_enabled"):
+        if k in d and not isinstance(d[k], bool):
+            raise ValueError(f"{where}.{k} must be true or false")
 
 
 def _validate_style_fields(sc: dict[str, Any]) -> None:

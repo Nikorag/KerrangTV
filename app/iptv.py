@@ -79,7 +79,7 @@ def xmltv(channels, base_url: str, now: float | None = None) -> str:
         end = now + hours * 3600
         cid = quoteattr(str(channel["id"]))
         lang = quoteattr(str(channel.get("language") or "en"))
-        title = escape(str(channel.get("epg_title") or "Non Stop Kerrang TV"))
+        title = escape(str(channel.get("epg_title") or f"Non Stop {channel.get('name') or 'TV'}"))
         desc = escape(str(channel.get("epg_description") or ""))
         t = start
         while t < end:

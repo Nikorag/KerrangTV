@@ -443,6 +443,39 @@ async def test_soak_long_running_with_random_failures(tmp_path, fake, clips):
         await c.close()
 
 
+async def test_end_caption_is_independent_of_the_start_caption(tmp_path, fake, clips):
+    c = await start(tmp_path, fake)
+    try:
+        bc, st = c.app["broadcaster"], c.app["settings"]
+        item = {"category": "music_video", "artist": "Band", "title": "Song"}
+        assert bc._caption_end(item, 0, 200) is None                           # off by default
+        assert [w[2:] for w in bc._captions(item, 0, 200)] == [(5.0, 13.0)]    # unchanged: start caption only
+        st.update({"stream": {"caption_end_enabled": True, "caption_end_before": 20, "caption_end_seconds": 8}})
+        assert bc._caption_end(item, 0, 200) == ("Band", "Song", 180.0, 188.0)  # 20 s before the end, 8 s long
+        assert [w[2:] for w in bc._captions(item, 0, 200)] == [(5.0, 13.0), (180.0, 188.0)]
+        assert bc._caption_end(item, 150, 200)[2:] == (30.0, 38.0)             # times are relative to this ffmpeg run
+        assert bc._caption_end(item, 187, 200) is None                         # joined after it: no replay
+        assert bc._caption_end({**item, "category": "ident"}, 0, 200) is None
+        st.update({"stream": {"caption_end_before": 4, "caption_end_seconds": 30}})
+        assert bc._caption_end(item, 0, 200)[2:] == (196.0, 199.0)             # never past the last second
+        st.update({"stream": {"caption_enabled": False, "caption_end_before": 20, "caption_end_seconds": 8}})
+        assert [w[2:] for w in bc._captions(item, 0, 200)] == [(180.0, 188.0)]  # the end one works on its own
+        st.update({"stream": {"caption_enabled": True}})
+        assert bc._caption_end(item, 0, 24) is None                            # would sit on the start caption
+        assert [w[2:] for w in bc._captions(item, 0, 24)] == [(5.0, 13.0)]
+        from app.youtube import StreamInput
+        both = [("Band", "Song", 0.5, 2.0), ("Band", "Song", 3.0, 4.5)]
+        cmd = bc.build_cmd([StreamInput(url=str(clips["long"]))], 0, 5, 0, caption=both)
+        if bc._caption_font():
+            fc = cmd[cmd.index("-filter_complex") + 1]
+            assert fc.count("drawtext=") == 4 and fc.count("between(t,3.00,4.50)") == 2
+            cmd[cmd.index("pipe:1")] = str(tmp_path / "cap2.ts")
+            p = subprocess.run([x for x in cmd if x != "-re"], capture_output=True, text=True)
+            assert p.returncode == 0, p.stderr
+    finally:
+        await c.close()
+
+
 async def test_caption_shown_at_start_of_music_videos_only(tmp_path, fake, clips):
     c = await start(tmp_path, fake)
     try:

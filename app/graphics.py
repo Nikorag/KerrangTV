@@ -108,8 +108,13 @@ def badge_layout(w: int, h: int, corner: str, qr_px: int, label: str, mx: int, m
             "box": (x0, y0, x0 + block_w, y0 + label_h + qr_px), "corner": corner}
 
 
+def enable_expr(windows: list[tuple[float, float]]) -> str:
+    """An ffmpeg `enable` expression that is true inside any of the (from, to) windows, in seconds."""
+    return "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in windows)
+
+
 def badge_filters(layout: dict[str, Any], font: str | None, label_files: list[Path],
-                  window: tuple[float, float] | None = None) -> str:
+                  window: list[tuple[float, float]] | None = None) -> str:
     """drawtext fragments for the label lines (the QR itself is an overlay)."""
     if not font or not label_files:
         return ""
@@ -118,7 +123,7 @@ def badge_filters(layout: dict[str, Any], font: str | None, label_files: list[Pa
         y = layout["label_y"] + i * layout["line_h"] + layout["pad"]
         out += (f",drawtext=fontfile='{esc(font)}':textfile='{esc(f)}':expansion=none:fontsize={layout['label_fs']}:"
                 f"fontcolor=white:box=1:boxcolor=black@0.85:boxborderw={layout['pad']}:x={layout['cx']}-text_w/2:y={y}"
-                + (f":enable='between(t,{window[0]:.2f},{window[1]:.2f})'" if window else ""))
+                + (f":enable='{enable_expr(window)}'" if window else ""))
     return out
 
 

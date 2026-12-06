@@ -137,7 +137,7 @@ Other tips:
 | High CPU | See the table above; confirm Dispatcharr isn't transcoding as well. |
 | Guide empty in Dispatcharr | Refresh the EPG source; make sure the channel's EPG is set to `kerrang00s.tv`. If you changed *Channel ID* in Settings, re-match it. |
 | Logo too big/small/misplaced | Settings -> Stream -> logo width/margins/opacity. Applies from the next item. |
-| Artist/title caption unwanted, too early/late or misplaced | Settings -> Stream -> caption options (on/off, start time, duration, margins, font file). Music videos only; not available in `copy` mode. Applies from the next item. |
+| Artist/title caption unwanted, too early/late or misplaced | Settings -> Stream -> caption options (start caption on/off, delay and duration; end caption on/off, seconds before the end and duration; margins, font file). The end caption is off by default and is skipped if it would overlap the start one. Music videos only; not available in `copy` mode. Applies from the next item. |
 | Forgot the UI password | `docker exec -it kerrang-tv-00s python -m app.admin reset-password USERNAME`. `ADMIN_PASSWORD` only creates the first account. |
 | Voting, QR codes or messages | See [AUDIENCE.md](AUDIENCE.md#troubleshooting). |
 

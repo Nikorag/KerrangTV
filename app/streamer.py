@@ -437,7 +437,7 @@ class Broadcaster:
             if not gfx_done:                 # decided once per item: it claims ticker messages
                 gfx, gfx_done = self._graphics(item, offset, remaining), True
             cmd = self.build_cmd(inputs, offset, remaining, self.ts_offset, first=self.ts_offset == 0.0,
-                                 caption=self._caption(item, offset, entry["duration"]), gfx=gfx)
+                                 caption=self._captions(item, offset, entry["duration"]), gfx=gfx)
             ok, emitted, err = await self._run_ffmpeg(cmd)
             self._advance(emitted)
             if gfx:
@@ -677,6 +677,29 @@ class Broadcaster:
             return None
         return artist, title, max(0.0, start - seek), end - seek
 
+    def _caption_end(self, item: dict, seek: float, duration: float) -> tuple[str, str, float, float] | None:
+        """The same strap shown again near the end of the video, switched on separately from the one at the start.
+        It appears `caption_end_before` seconds before the end and stays `caption_end_seconds` (never past the last
+        second). It is dropped if it would sit on top of the start caption, or if the viewer joins after it."""
+        s = self.settings["stream"]
+        if not s.get("caption_end_enabled") or s["mode"] == "copy" or item.get("category") != "music_video":
+            return None
+        artist, title = str(item.get("artist") or "").strip(), str(item.get("title") or "").strip()
+        if not (artist or title):
+            return None
+        start = max(0.0, duration - float(s["caption_end_before"]))
+        end = min(start + float(s["caption_end_seconds"]), duration - 1.0)
+        if end - start < 2.0 or seek > end - 2.0:
+            return None
+        first = self._caption(item, 0.0, duration)
+        if first and start < first[3] + 2.0:
+            return None
+        return artist, title, max(0.0, start - seek), end - seek
+
+    def _captions(self, item: dict, seek: float, duration: float) -> list[tuple[str, str, float, float]]:
+        """Every caption window for this ffmpeg run, in time order: the start one and/or the end one."""
+        return [c for c in (self._caption(item, seek, duration), self._caption_end(item, seek, duration)) if c]
+
     def _caption_filter(self, cap: tuple[str, str, float, float], w: int, h: int, lift: int = 0) -> str:
         font = self._caption_font()
         if not font:
@@ -708,7 +731,7 @@ class Broadcaster:
         return out
 
     def build_cmd(self, inputs: list[StreamInput], seek: float, duration: float, ts_offset: float,
-                  first: bool = False, caption: tuple[str, str, float, float] | None = None,
+                  first: bool = False, caption: tuple[str, str, float, float] | list[tuple[str, str, float, float]] | None = None,
                   gfx: dict | None = None) -> list[str]:
         s = self.settings["stream"]
         cmd = [self.cfg.ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:2"]
@@ -750,8 +773,9 @@ class Broadcaster:
 
     def _output_args(self, s: dict, vmap: str, amap: str, n_inputs: int, duration: float, ts_offset: float,
                      force_encode: bool = False, center_logo: bool = False,
-                     caption: tuple[str, str, float, float] | None = None, gfx: dict | None = None,
-                     extra_chain: str = "") -> list[str]:
+                     caption: tuple[str, str, float, float] | list[tuple[str, str, float, float]] | None = None,
+                     gfx: dict | None = None, extra_chain: str = "") -> list[str]:
+        caps = [caption] if isinstance(caption, tuple) else list(caption or [])      # one window, or several
         w, h, fps = int(s["width"]), int(s["height"]), int(s["fps"])
         args: list[str] = []
         if s["mode"] == "copy" and not force_encode:
@@ -776,13 +800,13 @@ class Broadcaster:
             nxt = n_inputs + (1 if logo else 0)             # index of the next extra -i
             badge, window = (gfx or {}).get("badge"), None
             if badge and badge.get("mode", "caption") == "caption":
-                if caption:
-                    window = (caption[2], caption[3])        # on screen exactly while the caption is
+                if caps:
+                    window = [(c[2], c[3]) for c in caps]    # on screen exactly while a caption is
                 else:
                     badge = None                             # no caption this run (ident, joined late): no QR either
             if badge:
                 args += ["-i", str(badge["png"])]
-                en = f":enable='between(t,{window[0]:.2f},{window[1]:.2f})'" if window else ""
+                en = f":enable='{graphics.enable_expr(window)}'" if window else ""
                 chain += (f"[bq];[{nxt}:v]format=yuv420p[qrimg];[bq][qrimg]overlay={badge['layout']['qx']}:{badge['layout']['qy']}"
                           f":format=yuv420{en}" + graphics.badge_filters(badge["layout"], (gfx or {})["font"], badge["label_files"], window))
                 nxt += 1
@@ -792,8 +816,8 @@ class Broadcaster:
                 chain += (f"[bt];[{nxt}:v]{graphics.ticker_chain(t['layout'], gfx['font'], t['text_file'], t['label_file'], t['label_chars'], t['speed'], t['a'], t['b'], t['accent'], t['text_colour'])}[tick];"
                           f"[bt][tick]{graphics.ticker_overlay(t['layout'], t['a'], t['b'], h)}")
                 nxt += 1
-            if caption:
-                chain += self._caption_filter(caption, w, h, lift=(gfx or {}).get("caption_lift", 0) if badge else 0)
+            for c in caps:
+                chain += self._caption_filter(c, w, h, lift=(gfx or {}).get("caption_lift", 0) if badge else 0)
             chain += extra_chain
             enc = str(s.get("encoder") or "libx264")
             vb = int(s["video_bitrate_k"])

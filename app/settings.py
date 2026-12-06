@@ -41,6 +41,9 @@ DEFAULTS: dict[str, Any] = {
         "caption_enabled": True,        # artist / title strap at the start of each music video
         "caption_start": 5,             # seconds into the video
         "caption_seconds": 8,           # how long it stays up
+        "caption_end_enabled": False,   # the same strap again near the end of each music video (independent of the start one)
+        "caption_end_before": 20,       # it appears this many seconds before the end of the video
+        "caption_end_seconds": 8,       # how long it stays up
         "caption_margin_x": 36,         # px from left edge
         "caption_margin_y": 44,         # px from bottom edge
         "caption_font": "",             # path to a .ttf/.otf; empty = bundled DejaVu Sans Bold
@@ -221,7 +224,8 @@ def diff_config(new: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
 SCHEDULE_KEYS = frozenset(DEFAULTS["schedule"])
 BRANDING_KEYS = frozenset({
     "logo_enabled", "logo_width_pct", "logo_margin_x", "logo_margin_y", "logo_opacity",
-    "caption_enabled", "caption_start", "caption_seconds", "caption_margin_x", "caption_margin_y", "caption_font",
+    "caption_enabled", "caption_start", "caption_seconds", "caption_end_enabled", "caption_end_before", "caption_end_seconds",
+    "caption_margin_x", "caption_margin_y", "caption_font",
     "caption_color", "caption_box_color"})
 
 
@@ -374,6 +378,7 @@ def validate(patch: dict[str, Any]) -> None:
     num("stream", "logo_width_pct", 1, 60); num("stream", "logo_opacity", 0, 1)
     num("stream", "logo_margin_x", 0, 1000); num("stream", "logo_margin_y", 0, 1000)
     num("stream", "caption_start", 0, 600); num("stream", "caption_seconds", 2, 120)
+    num("stream", "caption_end_before", 3, 600); num("stream", "caption_end_seconds", 2, 120)
     num("stream", "caption_margin_x", 0, 1000); num("stream", "caption_margin_y", 0, 1000)
     _validate_look(patch.get("stream") or {}, "stream")
     look = (patch.get("channel") or {}).get("branding")
@@ -430,7 +435,7 @@ def _validate_look(d: dict[str, Any], where: str) -> None:
     for k in ("caption_color", "caption_box_color"):
         if k in d and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(d[k])):
             raise ValueError(f"{where}.{k} must be a colour like #FFFFFF")
-    for k in ("logo_enabled", "caption_enabled"):
+    for k in ("logo_enabled", "caption_enabled", "caption_end_enabled"):
         if k in d and not isinstance(d[k], bool):
             raise ValueError(f"{where}.{k} must be true or false")
 

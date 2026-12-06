@@ -100,7 +100,7 @@ In the control room, **Audience → Voting** shows the live tally, lets you clos
 
 ## Text the studio and the ticker
 
-Each channel shows a QR code opposite its logo with the label **TEXT THE STUDIO**, but only while the artist and title caption is on screen at the start of a music video. It is not on screen the rest of the time, and not during idents, or if a viewer tunes in after the caption has gone. To keep it up permanently, set *QR shown* to `always` under *Broadcast Graphics* (`interaction.qr_mode`). It opens a page styled like a Nokia 3210 handset with a multi-tap keypad (a normal keyboard works too).
+Each channel shows a QR code opposite its logo with the label **TEXT THE STUDIO**, but only while the artist and title caption is on screen (at the start of a music video, and again near the end if the end caption is switched on). It is not on screen the rest of the time, and not during idents, or if a viewer tunes in after the caption has gone. To keep it up permanently, set *QR shown* to `always` under *Broadcast Graphics* (`interaction.qr_mode`). It opens a page styled like a Nokia 3210 handset with a multi-tap keypad (a normal keyboard works too).
 
 - Messages have a nickname (up to `nick_max_chars`) and text (up to `message_max_chars`).
 - By default every message goes to **Audience → Messages** and waits for you. Turn on *Auto-approve* to let clean messages through. Messages flagged by the profanity filter are still held (`profanity_action` = `hold`, `mask` or `reject`).

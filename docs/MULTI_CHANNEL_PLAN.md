@@ -1,6 +1,6 @@
 # Multi-channel, libraries and AI curation: implementation plan
 
-Branch: `feature/multi-channel-libraries`. Status: **Phases 1 (dynamic channels) and 2 (libraries) done and tested; phases 3 to 7 not started.**
+Branch: `feature/multi-channel-libraries`. Status: **Phases 1 (dynamic channels), 2 (libraries) and 3 (programming styles) done and tested; phases 4 to 7 not started.**
 
 ## 1. What the code does today (findings)
 

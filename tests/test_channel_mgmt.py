@@ -260,7 +260,9 @@ async def test_upgrade_from_the_fixed_three_channels(tmp_path):
         assert [(r["slug"], bool(r["legacy"]), bool(r["enabled"]), bool(r["archived"])) for r in rows] == \
             [("kerrang", True, True, False), ("scuzz", False, True, False), ("prock", False, True, False)]
         assert db.schema_version() == SCHEMA_VERSION and db.one("SELECT COUNT(*) c FROM items")["c"] == items
-        assert "artist_gap" in db.one("SELECT value FROM settings WHERE key='scuzz:schedule'")["value"]
+        # what was saved is kept: it now lives in the channel's style
+        assert '"artist_gap": 17' in db.one("SELECT s.config FROM styles s JOIN channels c ON c.style_id=s.id "
+                                            "WHERE c.slug='scuzz'")["config"]
     finally:
         db.close()
     if not PG_URL:

@@ -60,6 +60,13 @@ DEFAULTS: dict[str, Any] = {
             {"from": 2010, "to": 9999, "weight": 0.3},
         ],
         "lookahead_items": 20,
+        # --- added with programming styles; all empty = no effect, so existing schedules behave as before
+        "decade_weights": {},           # "1990s" -> multiplier (missing = 1.0)
+        "track_weights": {},            # YouTube video id -> multiplier (missing = 1.0)
+        "dayparts": [],                 # soft, time-of-day weighting (weekends, late night ...): see the scheduler
+        "exclude_genres": [],           # never air these genres / artists / videos on a channel with this style
+        "exclude_artists": [],
+        "exclude_tracks": [],           # YouTube video ids
         "blocks": [
             {"name": "Nu-Metal Hour", "enabled": False, "days": [4], "start": "21:00", "end": "22:00",
              "genres": ["nu-metal"], "artists": [], "year_from": 0, "year_to": 0},
@@ -189,7 +196,7 @@ PRIMARY = CHANNELS[0]["slug"]
 CHANNEL_SECTIONS = ("channel", "schedule", "interaction")     # per channel; "stream", "checks" and "audience" are shared
 
 
-WHOLE_KEYS = ("genre_weights", "artist_weights")    # name -> weight maps are replaced, not merged, so entries can be removed
+WHOLE_KEYS = ("genre_weights", "artist_weights", "decade_weights", "track_weights")    # name -> weight maps are replaced, not merged, so entries can be removed
 
 
 def _merge(base: Any, over: Any) -> Any:
@@ -199,6 +206,14 @@ def _merge(base: Any, over: Any) -> Any:
             out[k] = _merge(base[k], v) if k in base and k not in WHOLE_KEYS else v
         return out
     return over
+
+
+def diff_config(new: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
+    """What `new` changes compared with `base` (top-level keys; a changed map or list is kept whole)."""
+    return {k: copy.deepcopy(v) for k, v in new.items() if k not in base or base[k] != v}
+
+
+SCHEDULE_KEYS = frozenset(DEFAULTS["schedule"])
 
 
 class Settings:
@@ -245,7 +260,11 @@ class Settings:
 class ChannelSettings:
     """One channel's view of the settings: shared "stream"/"checks" plus its own
     "channel"/"schedule" (defaults <- channel preset <- what the user saved).
-    Quacks like Settings, so the scheduler and broadcaster don't care."""
+    Quacks like Settings, so the scheduler and broadcaster don't care.
+
+    The schedule has three layers: the defaults, then the channel's programming style (a named, reusable set of
+    schedule settings; a channel without one uses its preset), then the channel's own overrides, which hold only what
+    this channel does differently from its style."""
 
     def __init__(self, base: Settings, preset: dict[str, Any], primary: bool | None = None) -> None:
         self.base, self.preset, self.slug = base, preset, preset["slug"]
@@ -254,14 +273,43 @@ class ChannelSettings:
         self._cache: dict[str, Any] | None = None
         self._gen = -1
 
+    # -- the schedule's layers ------------------------------------------------
+    def _key(self, sec: str) -> str:
+        return sec if self.primary else f"{self.slug}:{sec}"
+
+    def style_row(self) -> dict[str, Any] | None:
+        """{id, name, config} of the programming style this channel follows, if any."""
+        r = self.base.db.one("SELECT s.id, s.name, s.config FROM channels c JOIN styles s ON s.id=c.style_id "
+                             "WHERE c.slug=?", (self.slug,))
+        if not r:
+            return None
+        try:
+            cfg = json.loads(r["config"] or "{}")
+        except ValueError:
+            cfg = {}
+        return {"id": r["id"], "name": r["name"], "config": cfg if isinstance(cfg, dict) else {}}
+
+    def schedule_base(self) -> dict[str, Any]:
+        """The schedule before this channel's own overrides: defaults, then its style (or its preset)."""
+        st = self.style_row()
+        layer = st["config"] if st else (self.preset.get("schedule") or {})
+        return _merge(copy.deepcopy(DEFAULTS["schedule"]), copy.deepcopy(layer))
+
+    def overrides(self) -> dict[str, Any]:
+        """What this channel changes compared with its style."""
+        saved = self.base.stored(self._key("schedule"))
+        return saved if isinstance(saved, dict) else {}
+
     def all(self) -> dict[str, Any]:
         if self._cache is None or self._gen != self.base.gen:
             shared = self.base.all()
-            if self.primary:
-                out = dict(shared)
-            else:
-                out = {k: v for k, v in shared.items() if k not in CHANNEL_SECTIONS}
-                for sec in CHANNEL_SECTIONS:
+            out = {k: v for k, v in shared.items() if k not in CHANNEL_SECTIONS}
+            for sec in CHANNEL_SECTIONS:
+                if sec == "schedule":
+                    out[sec] = _merge(self.schedule_base(), self.overrides())
+                elif self.primary:
+                    out[sec] = shared[sec]
+                else:
                     merged = _merge(copy.deepcopy(DEFAULTS[sec]), copy.deepcopy(self.preset.get(sec) or {}))
                     saved = self.base.stored(f"{self.slug}:{sec}")
                     out[sec] = _merge(merged, saved) if isinstance(saved, dict) else merged
@@ -271,21 +319,29 @@ class ChannelSettings:
     def __getitem__(self, section: str) -> dict[str, Any]:
         return self.all()[section]
 
+    def _put(self, key: str, value: Any) -> None:
+        self.base.db.x("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (key, json.dumps(value)))
+
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
-        if self.primary:
-            self.base.update(patch)
-            return self.all()
         validate(patch)
         cur = self.all()
-        for sec in CHANNEL_SECTIONS:
-            if sec in patch:
-                self.base.db.x(
-                    "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                    (f"{self.slug}:{sec}", json.dumps(_merge(cur[sec], patch[sec]))))
+        if "schedule" in patch:
+            # keep only what differs from the style, so the style's own changes still reach this channel
+            full = _merge(cur["schedule"], patch["schedule"])
+            self._put(self._key("schedule"), diff_config(full, self.schedule_base()))
+        rest = {k: v for k, v in patch.items() if k != "schedule"}
+        if self.primary:
+            if rest:
+                self.base.update(rest)
+        else:
+            for sec in ("channel", "interaction"):
+                if sec in rest:
+                    self._put(f"{self.slug}:{sec}", _merge(cur[sec], rest[sec]))
+            shared = {k: v for k, v in rest.items() if k not in CHANNEL_SECTIONS}
+            if shared:
+                self.base.update(shared)
         self.base.gen += 1
-        shared = {k: v for k, v in patch.items() if k not in CHANNEL_SECTIONS}
-        if shared:
-            self.base.update(shared)
         return self.all()
 
 
@@ -312,7 +368,7 @@ def validate(patch: dict[str, Any]) -> None:
     num("schedule", "interstitial_repeat_minutes", 0, 100000); num("schedule", "lookahead_items", 5, 200)
     num("channel", "epg_block_minutes", 5, 1440); num("channel", "epg_hours", 24, 336)
     num("channel", "number", 0, 99999); num("channel", "logo_scale", 0.1, 5)
-    for key in ("genre_weights", "artist_weights"):
+    for key in ("genre_weights", "artist_weights", "decade_weights", "track_weights"):
         w = patch.get("schedule", {}).get(key)
         if w is not None and (not isinstance(w, dict) or any(
                 isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in w.values())):
@@ -336,12 +392,52 @@ def validate(patch: dict[str, Any]) -> None:
             ZoneInfo(sc["timezone"])
         except Exception as e:  # noqa: BLE001
             raise ValueError(f"unknown timezone {sc['timezone']!r}") from e
+    _validate_style_fields(sc)
     _validate_interaction(patch, num)
     ch = patch.get("channel", {})
     for k in ("name", "id", "epg_title"):
         if k in ch and not str(ch[k]).strip():
             raise ValueError(f"channel.{k} must not be empty")
 
+
+
+def _validate_style_fields(sc: dict[str, Any]) -> None:
+    import re
+    for key in ("exclude_genres", "exclude_artists", "exclude_tracks"):
+        if key in sc and (not isinstance(sc[key], list) or any(not isinstance(v, str) for v in sc[key])):
+            raise ValueError(f"schedule.{key} must be a list of text values")
+    for k in (sc.get("decade_weights") or {}):
+        if not re.fullmatch(r"\d{4}s?", str(k)):
+            raise ValueError("schedule.decade_weights keys look like 1990s")
+    if "dayparts" in sc:
+        dps = sc["dayparts"]
+        if not isinstance(dps, list) or len(dps) > 50 or any(not isinstance(d, dict) for d in dps):
+            raise ValueError("schedule.dayparts must be a list of up to 50 dayparts")
+        for d in dps:
+            for k in ("start", "end"):
+                if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(d.get(k, "00:00"))):
+                    raise ValueError(f"daypart {k} must look like 21:30")
+            days = d.get("days", list(range(7)))
+            if not isinstance(days, list) or any(isinstance(x, bool) or not isinstance(x, int) or not 0 <= x <= 6 for x in days):
+                raise ValueError("daypart days are numbers from 0 (Monday) to 6 (Sunday)")
+            for k in ("genre_weights", "artist_weights", "decade_weights"):
+                w = d.get(k) or {}
+                if not isinstance(w, dict) or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0
+                                                  for v in w.values()):
+                    raise ValueError(f"daypart {k} must map names to numbers of 0 or more")
+
+
+def validate_style_config(cfg: Any) -> dict[str, Any]:
+    """A programming style is a set of schedule settings. It can name nothing else: in particular not libraries, which
+    belong to channels, so a style can never pull in music a channel was not given."""
+    if not isinstance(cfg, dict):
+        raise ValueError("a style's settings must be an object")
+    bad = sorted(set(cfg) - SCHEDULE_KEYS)
+    if bad:
+        hint = " (libraries belong to channels, not styles)" if "libraries" in bad or "library" in bad else ""
+        raise ValueError(f"unknown style setting: {', '.join(bad)}{hint}")
+    validate({"schedule": cfg})
+    return cfg
 
 
 def _validate_interaction(patch: dict[str, Any], num) -> None:

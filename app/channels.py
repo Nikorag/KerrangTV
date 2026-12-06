@@ -24,6 +24,7 @@ from .db import Database
 from .settings import CHANNEL_SECTIONS, ChannelSettings, Settings
 from .streamer import Broadcaster, FFmpegCaps
 from .scheduler import Scheduler
+from .styles import Styles
 
 log = logging.getLogger("channels")
 
@@ -121,6 +122,7 @@ class ChannelRegistry:
         self.audience, self.channels = audience, channels      # `channels` is the app-wide dict, filled in place
         self.store = ChannelStore(db)
         self.catalogue: Catalogue | None = None     # set by create_app: the libraries a channel is assigned to
+        self.styles: Styles | None = None           # set by create_app: the programming styles
 
     # -- start-up ------------------------------------------------------------
     def load(self) -> None:
@@ -157,6 +159,11 @@ class ChannelRegistry:
         libs = [{"id": r["id"], "name": r["name"], "slug": r["slug"], "tracks": r["tracks"], "playable": r["playable"]}
                 for r in (self.catalogue.channel_libraries(row["slug"]) if self.catalogue else [])]
         out["libraries"] = libs
+        view = ch.settings if ch else self._view(row)
+        st = view.style_row()
+        out["style"] = {"id": st["id"], "name": st["name"]} if st else None
+        base = view.schedule_base()
+        out["overrides"] = sorted(k for k, v in view.overrides().items() if k not in base or base[k] != v)
         out["warnings"] = ([] if any(x["playable"] for x in libs) else
                            ["no library is assigned: this channel has nothing to play and shows its holding slate"
                             if not libs else "its libraries have no playable tracks: the channel shows its holding slate"])
@@ -214,13 +221,21 @@ class ChannelRegistry:
                     "epg_description": description.strip() or "Non-stop music videos."}
         preset: dict[str, Any] = {"channel": identity, "schedule": {}, "interaction": {}}
         src_logo = None
+        style_id: int | None = None
+        style_over: dict[str, Any] = {}
         if source:
             src = self.store.get(source)
             if not src:
                 raise ChannelError(f"no such channel to copy: {source}", 404)
-            eff = self.channels[source].settings.all() if source in self.channels else self._view(src).all()
+            src_view = self.channels[source].settings if source in self.channels else self._view(src)
+            eff = src_view.all()
             for sec in CHANNEL_SECTIONS:
                 preset[sec] = {**json.loads(json.dumps(eff[sec])), **(identity if sec == "channel" else {})}
+            src_style = src_view.style_row()
+            if src_style:                  # follow the same style, with the same overrides, not a frozen copy of both
+                style_id = int(src_style["id"])
+                style_over = src_view.overrides()
+                preset["schedule"] = {}
             preset["channel"].update(epg_description=description.strip() or eff["channel"].get("epg_description", ""))
             src_ch = self.channels.get(source)
             if src_ch is not None and src_ch.broadcaster.custom_logo_path.is_file():
@@ -240,6 +255,11 @@ class ChannelRegistry:
             default = self.db.default_library_id()
             lib_ids = [default] if default is not None else []
         row = self.store.insert(slug, preset, enabled)
+        if style_id is not None:
+            self.db.x("UPDATE channels SET style_id=? WHERE slug=?", (style_id, slug))
+            if style_over:
+                self.db.x("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                          (f"{slug}:schedule", json.dumps(style_over)))
         for lid in dict.fromkeys(lib_ids):
             self.db.x("INSERT INTO channel_libraries(channel, library_id) VALUES(?,?)", (slug, lid))
         ch = self._start(row)

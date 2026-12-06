@@ -287,7 +287,63 @@ def _m5_libraries(db: Database) -> None:
          "WHERE slug NOT IN (SELECT channel FROM channel_libraries)", (lib,))
 
 
-MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries)]
+STYLES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS styles (                 -- a named, reusable set of schedule settings
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    config      TEXT NOT NULL DEFAULT '{}',          -- JSON: only what differs from the schedule defaults
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+"""
+
+
+def _m6_styles(db: Database) -> None:
+    """Programming styles. Each existing channel's schedule (its preset plus anything saved) becomes a style named after
+    the channel, and the channel follows it with no overrides. What each channel plays does not change."""
+    import json
+    from .settings import DEFAULTS, PRIMARY, _merge, diff_config
+    db.script(STYLES_SCHEMA)
+    if "style_id" not in db.columns("channels"):
+        db.x("ALTER TABLE channels ADD COLUMN style_id INTEGER")
+    now = time.time()
+    for row in db.q("SELECT slug, legacy, preset FROM channels WHERE style_id IS NULL ORDER BY position, slug"):
+        slug = row["slug"]
+        try:
+            preset = json.loads(row["preset"] or "{}")
+        except ValueError:
+            preset = {}
+        key = "schedule" if (row["legacy"] or slug == PRIMARY) else f"{slug}:schedule"
+        saved_row = db.one("SELECT value FROM settings WHERE key=?", (key,))
+        try:
+            saved = json.loads(saved_row["value"]) if saved_row else {}
+        except ValueError:
+            saved = {}
+        full = _merge(_merge(json.loads(json.dumps(DEFAULTS["schedule"])), preset.get("schedule") or {}),
+                      saved if isinstance(saved, dict) else {})
+        cfg = diff_config(full, DEFAULTS["schedule"])
+        ckey = "channel" if (row["legacy"] or slug == PRIMARY) else f"{slug}:channel"
+        crow = db.one("SELECT value FROM settings WHERE key=?", (ckey,))
+        try:
+            saved_ch = json.loads(crow["value"]) if crow else {}
+        except ValueError:
+            saved_ch = {}
+        ident = _merge(_merge(json.loads(json.dumps(DEFAULTS["channel"])), preset.get("channel") or {}),
+                       saved_ch if isinstance(saved_ch, dict) else {})
+        name = str(ident.get("name") or slug).strip()[:80] or slug
+        base, n = name, 2
+        while db.one("SELECT 1 FROM styles WHERE name=?", (name,)):
+            name, n = f"{base} ({n})", n + 1
+        with db.tx():
+            cur = db.x("INSERT INTO styles(name, description, config, created_at, updated_at) VALUES(?,?,?,?,?)",
+                       (name, f"The programming {base} had when styles were introduced.", json.dumps(cfg), now, now))
+            db.x("UPDATE channels SET style_id=? WHERE slug=?", (int(cur.lastrowid), slug))
+            db.x("DELETE FROM settings WHERE key=?", (key,))     # now part of the style: no overrides
+
+
+MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries),
+              (6, _m6_styles)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -297,7 +353,7 @@ except ImportError:                     # pragma: no cover - psycopg is only nee
     IntegrityError = (sqlite3.IntegrityError,)
 
 # Tables whose primary key is an `id` the application reads back after INSERT (cursor.lastrowid).
-ID_TABLES = {"items", "libraries", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
+ID_TABLES = {"items", "libraries", "styles", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
 
 
 class Database:

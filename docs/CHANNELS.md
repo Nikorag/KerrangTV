@@ -51,4 +51,4 @@ The first start after the upgrade adds the `channels` table and fills it with th
 
 ## Libraries and programming styles
 
-A channel plays music videos only from the libraries assigned to it: see [LIBRARIES.md](LIBRARIES.md). A new channel gets the default library unless you choose others, a copy shares its source's libraries, and `"libraries": []` leaves it with none (it then holds on its slate). Reusable programming styles are the next step: see [MULTI_CHANNEL_PLAN.md](MULTI_CHANNEL_PLAN.md).
+A channel plays music videos only from the libraries assigned to it: see [LIBRARIES.md](LIBRARIES.md). A new channel gets the default library unless you choose others, a copy shares its source's libraries, and `"libraries": []` leaves it with none (it then holds on its slate). How a channel plays that music is its programming style: see [STYLES.md](STYLES.md).

@@ -43,6 +43,18 @@ def _artist_key(a: str) -> str:
     return (a or "").strip().lower()
 
 
+def _in_window(b: dict, ts: float, tz: ZoneInfo) -> bool:
+    """Is `ts` inside the block/daypart's days and start-end window (which may wrap past midnight)?"""
+    dt = datetime.fromtimestamp(ts, tz)
+    minute, dow = dt.hour * 60 + dt.minute, dt.weekday()
+    s, e = _hhmm(b.get("start", "00:00")), _hhmm(b.get("end", "00:00"))
+    days = b.get("days") or list(range(7))
+    if s < e:
+        return s <= minute < e and dow in days
+    # wraps past midnight: the part after midnight belongs to the previous day
+    return (minute >= s and dow in days) or (minute < e and (dow - 1) % 7 in days)
+
+
 def _hhmm(s: str) -> int:
     try:
         h, m = str(s).split(":")
@@ -114,7 +126,7 @@ class Scheduler:
                 self._videos, self._inters = [], []
                 self._pool_version = self.db.library_version
                 return self._videos, self._inters
-            cols = "id, artist, title, genre, year, weight, duration, category, channels"
+            cols = "id, artist, title, genre, year, weight, duration, category, channels, video_id"
             marks = ",".join("?" * len(INTERSTITIAL_CATEGORIES))
 
             def mine(rows) -> list[dict]:
@@ -137,22 +149,36 @@ class Scheduler:
         blocks = [b for b in cfg.get("blocks") or [] if b.get("enabled")]
         if not blocks:
             return None
-        try:
-            tz = ZoneInfo(cfg.get("timezone") or "UTC")
-        except Exception:  # noqa: BLE001
-            tz = ZoneInfo("UTC")
-        dt = datetime.fromtimestamp(ts, tz)
-        minute, dow = dt.hour * 60 + dt.minute, dt.weekday()
+        tz = self._tz(cfg)
         for b in blocks:
-            s, e = _hhmm(b.get("start", "00:00")), _hhmm(b.get("end", "00:00"))
-            days = b.get("days") or list(range(7))
-            if s < e:
-                hit = s <= minute < e and dow in days
-            else:  # wraps past midnight: the part after midnight belongs to the previous day
-                hit = (minute >= s and dow in days) or (minute < e and (dow - 1) % 7 in days)
-            if hit:
+            if _in_window(b, ts, tz):
                 return b
         return None
+
+    def _tz(self, cfg: dict) -> ZoneInfo:
+        try:
+            return ZoneInfo(cfg.get("timezone") or "UTC")
+        except Exception:  # noqa: BLE001
+            return ZoneInfo("UTC")
+
+    def _cfg_at(self, ts: float) -> dict:
+        """The schedule settings with the dayparts that are active at `ts` attached (soft, time-of-day weighting)."""
+        cfg = self.settings["schedule"]
+        dps = [d for d in cfg.get("dayparts") or [] if d.get("enabled", True)]
+        if not dps:
+            return cfg
+        tz = self._tz(cfg)
+        active = [d for d in dps if _in_window(d, ts, tz)]
+        return {**cfg, "_dayparts": active} if active else cfg
+
+    @staticmethod
+    def _allowed(it: dict, cfg: dict) -> bool:
+        """The style's hard exclusions: an excluded genre, artist or video never airs."""
+        if cfg.get("exclude_genres") and (it["genre"] or "").lower() in {g.lower() for g in cfg["exclude_genres"]}:
+            return False
+        if cfg.get("exclude_artists") and _artist_key(it["artist"]) in {_artist_key(a) for a in cfg["exclude_artists"]}:
+            return False
+        return not (cfg.get("exclude_tracks") and it.get("video_id") in set(cfg["exclude_tracks"]))
 
     @staticmethod
     def _in_block(it: dict, b: dict) -> bool:
@@ -182,6 +208,21 @@ class Scheduler:
                 if int(band.get("from", 0)) <= it["year"] <= int(band.get("to", 9999)):
                     w *= float(band.get("weight", 1.0))
                     break
+        if cfg.get("decade_weights") and it["year"]:
+            dw = cfg["decade_weights"]
+            dec = it["year"] // 10 * 10
+            w *= float(dw.get(f"{dec}s", dw.get(str(dec), 1.0)))
+        if cfg.get("track_weights") and it.get("video_id"):
+            w *= float(cfg["track_weights"].get(it["video_id"], 1.0))
+        for dp in cfg.get("_dayparts") or ():
+            w *= float((dp.get("genre_weights") or {}).get(it["genre"] or "", 1.0))
+            if dp.get("artist_weights"):
+                key = _artist_key(it["artist"])
+                w *= float(next((v for k, v in dp["artist_weights"].items() if _artist_key(k) == key), 1.0))
+            if it["year"] and dp.get("decade_weights"):
+                dw = dp["decade_weights"]
+                dec = it["year"] // 10 * 10
+                w *= float(dw.get(f"{dec}s", dw.get(str(dec), 1.0)))
         return max(w, 0.0)
 
     def _choose(self, cands: list[dict], cfg: dict) -> dict | None:
@@ -195,8 +236,9 @@ class Scheduler:
     def pick(self, at: float, recent: list[dict]) -> dict | None:
         """Choose the item to air at time `at`. `recent` is the preceding
         timeline, oldest first, each {item_id, artist, category, start}."""
-        cfg = self.settings["schedule"]
+        cfg = self._cfg_at(at)
         videos, inters = self._pools()
+        videos = [v for v in videos if self._allowed(v, cfg)]
         if not videos and not inters:
             return None
         # weight 0 means "never on this channel" - unless that would leave nothing at all
@@ -421,9 +463,9 @@ class Scheduler:
     def eligible_videos(self) -> list[dict]:
         """Music videos that may air on this channel right now: what the rotation itself could pick
         (channel tag, enabled, available, weight above zero here). Audience features offer only these."""
-        cfg = self.settings["schedule"]
+        cfg = self._cfg_at(self.clock())
         videos, _ = self._pools()
-        return [v for v in videos if self._weight(v, cfg) > 0]
+        return [v for v in videos if self._allowed(v, cfg) and self._weight(v, cfg) > 0]
 
     def _slot_rows(self, now: float) -> tuple[dict | None, list[dict]]:
         """The entry on air and the scheduled rows after it, with what they are."""

@@ -17,6 +17,7 @@ from .publicapi import setup_public_routes
 from .library import IngestError, norm_channels
 from .catalogue import CatalogueError, resolve_library
 from .channels import ChannelError, default_channel
+from .styles import StyleError
 from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, STATUSES
 from .youtube import YouTubeError
 
@@ -52,7 +53,7 @@ async def error_middleware(request: web.Request, handler):
         raise
     except AudienceError as e:
         return web.json_response({"error": str(e), "code": e.code, **e.extra}, status=e.status)
-    except (ChannelError, CatalogueError) as e:
+    except (ChannelError, CatalogueError, StyleError) as e:
         return web.json_response({"error": str(e)}, status=e.status)
     except (IngestError, ValueError) as e:
         return web.json_response({"error": str(e)}, status=400)

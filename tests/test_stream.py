@@ -534,3 +534,69 @@ async def test_skip_while_item_is_still_starting_drops_that_item(tmp_path, fake,
         assert bc.failures == 0
     finally:
         await c.close()
+
+
+# ------------------------------------------------------------------ radio (audio-only feed)
+def stream_kinds(path):
+    out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name",
+                                   "-of", "json", str(path)])
+    return [(s["codec_type"], s["codec_name"]) for s in json.loads(out)["streams"]]
+
+
+def test_extractor_lifts_the_aac_out_of_a_transport_stream_without_touching_it(tmp_path):
+    from app.radio import AdtsExtractor
+    ts = tmp_path / "in.ts"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=25",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "3", "-c:v", "libx264",
+                    "-c:a", "aac", "-f", "mpegts", str(ts)], check=True)
+    ref = tmp_path / "ref.aac"
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(ts), "-vn", "-c:a", "copy", "-f", "adts", str(ref)], check=True)
+    data, ex = ts.read_bytes(), AdtsExtractor()
+    got = b"".join(ex.feed(data[i:i + 188 * 50]) for i in range(0, len(data), 188 * 50))
+    assert ex.audio_pid is not None and got[:2] in (b"\xff\xf1", b"\xff\xf9")
+    want = ref.read_bytes()
+    assert got == want[:len(got)] and len(got) > 0.9 * len(want)             # the same bytes ffmpeg would copy, bar the last PES
+    # a listener joining part-way gets whole frames from the next PES on
+    late = AdtsExtractor()
+    late.feed(data[:188 * 2])                                              # the PAT and PMT, which a live stream repeats
+    mid = b"".join(late.feed(data[i:i + 188]) for i in range(188 * (len(data) // 188 // 2), len(data), 188))
+    assert mid[:2] in (b"\xff\xf1", b"\xff\xf9") and mid in want
+
+
+def test_icy_metadata_is_interleaved_every_interval():
+    from app.radio import ICY_INTERVAL, IcyMuxer
+    m = IcyMuxer()
+    out = m.feed(b"a" * (ICY_INTERVAL * 2 + 10), "Band - Song")
+    n = out[ICY_INTERVAL] * 16
+    assert out[ICY_INTERVAL + 1:ICY_INTERVAL + 1 + n].rstrip(b"\0") == b"StreamTitle='Band - Song';"
+    assert out[ICY_INTERVAL + 1 + n + ICY_INTERVAL] == 0                      # unchanged title: just a zero byte
+    assert len(out) == ICY_INTERVAL * 2 + 10 + 1 + n + 1
+
+
+async def test_radio_feed_is_the_channels_audio_with_no_video(tmp_path, fake, clips):
+    c = await start(tmp_path, fake)
+    try:
+        add_local(c.app, clips["long"], "Radio Song", artist="Radio Band", duration=40)
+        tv = await c.get("/stream.ts")                               # a viewer is already watching
+        radio = await c.get("/radio.aac", headers={"Icy-MetaData": "1"})
+        assert radio.status == 200 and radio.headers["Content-Type"] == "audio/aac"
+        assert radio.headers["icy-metaint"] and radio.headers["icy-name"]
+        assert (await c.head("/radio/scuzz.aac")).status == 200 and (await c.get("/radio/nope.aac")).status == 404
+        got, end = bytearray(), time.time() + 8
+        while time.time() < end and len(got) < 60000:
+            got += await asyncio.wait_for(radio.content.readany(), 8)
+        assert c.app["channels"]["kerrang"].broadcaster.status()["radio_listeners"] == 1
+        radio.close(); tv.close()
+        assert got[:2] in (b"\xff\xf1", b"\xff\xf9")
+        raw, metaint = bytearray(), int(radio.headers["icy-metaint"])
+        i = 0
+        while i + metaint < len(got):                                  # strip the ICY blocks, as a player would
+            raw += got[i:i + metaint]
+            i += metaint
+            i += 1 + got[i] * 16
+        f = tmp_path / "radio.aac"
+        f.write_bytes(bytes(raw))
+        assert stream_kinds(f) == [("audio", "aac")]
+    finally:
+        await c.close()
+

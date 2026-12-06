@@ -116,3 +116,12 @@ def test_xmltv_configurable_blocks(block, hours):
     assert progs[0].find("title").text == "Rock & <Roll>" and root.find("channel/display-name").text == 'A&B "TV"'
     assert ts(progs[-1].get("stop")) >= datetime.fromtimestamp(NOW, UTC) + timedelta(hours=hours)
     assert all(ts(p.get("stop")) - ts(p.get("start")) == timedelta(minutes=block) for p in progs)
+
+
+def test_radio_playlist_points_each_channel_at_its_audio_feed():
+    scuzz = {**CH, "slug": "scuzz", "legacy": False, "name": "Scuzz", "id": "scuzz.tv", "number": 401}
+    text = iptv.radio_m3u([CH, scuzz], BASE, "k&1")
+    urls = [x for x in text.split("\n") if x.startswith("http")]
+    assert urls == [f"{BASE}/radio.aac?apikey=k%261", f"{BASE}/radio/scuzz.aac?apikey=k%261"]
+    assert text.startswith("#EXTM3U\n") and text.count('group-title="Radio"') == 2 and "stream" not in text
+    assert iptv.radio_path(CH) == "/radio.aac" and iptv.radio_path(scuzz) == "/radio/scuzz.aac"

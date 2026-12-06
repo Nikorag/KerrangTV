@@ -11,6 +11,7 @@ from typing import Any
 from aiohttp import web
 
 from . import __version__, iptv
+from . import radio as radio_mod
 from .audience import AudienceError
 from .authweb import setup_auth_routes
 from .publicapi import setup_public_routes
@@ -89,6 +90,11 @@ async def playlist(request: web.Request) -> web.Response:
                         headers={"Cache-Control": "no-cache"})
 
 
+async def radio_playlist(request: web.Request) -> web.Response:
+    text = iptv.radio_m3u(_infos(request), base_url(request), request.app["auth"].api_key)
+    return web.Response(text=text, content_type="audio/x-mpegurl", charset="utf-8", headers={"Cache-Control": "no-cache"})
+
+
 async def epg(request: web.Request) -> web.Response:
     text = iptv.xmltv(_infos(request), base_url(request))
     return web.Response(text=text, content_type="application/xml", charset="utf-8",
@@ -130,6 +136,46 @@ async def stream(request: web.Request) -> web.StreamResponse:
     return resp
 
 
+async def radio(request: web.Request) -> web.StreamResponse:
+    """Audio only: the AAC from the channel's own stream, as an internet-radio feed. Sends ICY now-playing text
+    to players that ask for it (Icy-MetaData: 1)."""
+    ch = channel(request)
+    if not ch.enabled:
+        raise web.HTTPNotFound(text="this channel is switched off")
+    bc = ch.broadcaster
+    icy = request.headers.get("Icy-MetaData") == "1"
+    headers = {"Content-Type": "audio/aac", "Cache-Control": "no-cache, no-store", "Connection": "close",
+               "Access-Control-Allow-Origin": "*", "icy-name": str(ch.info().get("name") or ch.slug)}
+    if icy:
+        headers["icy-metaint"] = str(radio_mod.ICY_INTERVAL)
+    if request.method == "HEAD":
+        return web.Response(status=200, headers=headers)
+    client = bc.add_client(request.remote or "?", request.headers.get("User-Agent", ""), audio=True)
+    if client is None:
+        return web.Response(status=503, text="too many clients", headers={"Retry-After": "10"})
+    mux = radio_mod.IcyMuxer() if icy else None
+    resp = web.StreamResponse(status=200, headers=headers)
+    try:
+        await resp.prepare(request)
+        while True:
+            try:
+                chunk = await asyncio.wait_for(client.q.get(), timeout=60)
+            except TimeoutError:
+                break
+            if chunk is None:
+                break
+            if mux:
+                cur = bc.current or {}
+                chunk = mux.feed(chunk, " - ".join(x for x in (cur.get("artist"), cur.get("title")) if x))
+            await resp.write(chunk)
+            client.bytes += len(chunk)
+    except (ConnectionResetError, ConnectionError, asyncio.CancelledError):
+        pass
+    finally:
+        bc.remove_client(client)
+    return resp
+
+
 async def healthz(request: web.Request) -> web.Response:
     app = request.app
     st = {slug: ch.broadcaster.status() for slug, ch in app["channels"].items()}
@@ -155,7 +201,8 @@ def _channel_summary(request: web.Request) -> list[dict[str, Any]]:
                     "enabled": ch.enabled, "legacy": ch.legacy,
                     "state": st["state"], "healthy": st["healthy"], "clients": st["clients"],
                     "now_playing": {k: np[k] for k in ("artist", "title", "category")} if np else None,
-                    "stream": iptv.keyed(base_url(request) + iptv.stream_path(info), request.app["auth"].api_key), "logo": iptv.logo_url(info, base_url(request))})
+                    "stream": iptv.keyed(base_url(request) + iptv.stream_path(info), request.app["auth"].api_key),
+                    "radio": iptv.keyed(base_url(request) + iptv.radio_path(info), request.app["auth"].api_key), "logo": iptv.logo_url(info, base_url(request))})
     return sorted(out, key=lambda c: int(c["number"] or 0))
 
 
@@ -176,7 +223,7 @@ async def api_status(request: web.Request) -> web.Response:
         "stream": bc.status(), "system": app["sysmon"].snapshot(), "checks": {**lib.check_state,
         "rate_limited_until": app["yt"].rate_limited_until if app["yt"].rate_limited_until > time.time() else None},
         "block": (sched.active_block(time.time()) or {}).get("name"),
-        "urls": {"m3u": iptv.keyed(base_url(request) + "/playlist.m3u", key), "epg": iptv.keyed(base_url(request) + "/epg.xml", key),
+        "urls": {"m3u": iptv.keyed(base_url(request) + "/playlist.m3u", key), "radio_m3u": iptv.keyed(base_url(request) + "/radio.m3u", key), "epg": iptv.keyed(base_url(request) + "/epg.xml", key),
                  "stream": iptv.keyed(base_url(request) + iptv.stream_path(ch.info()), key), "apikey": key},
         "ffmpeg": app["cfg"].have_ffmpeg(),
     })
@@ -458,6 +505,9 @@ def setup_routes(app: web.Application) -> None:
     r.add_get("/epg.xml", epg)
     r.add_get("/logo.png", logo)
     r.add_get("/logo/{slug:[a-z0-9_]+}.png", logo)
+    r.add_get("/radio.aac", radio)           # audio-only feed of each channel
+    r.add_get("/radio/{slug:[a-z0-9_]+}.aac", radio)
+    r.add_get("/radio.m3u", radio_playlist)
     r.add_get("/stream.ts", stream)          # add_get also answers HEAD
     r.add_get("/stream", stream)
     r.add_get("/stream/{slug:[a-z0-9_]+}.ts", stream)

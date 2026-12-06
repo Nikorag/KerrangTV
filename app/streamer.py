@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from . import graphics, qr
+from .radio import AdtsExtractor
 from .config import Config
 from .db import Database
 from .library import Library
@@ -98,7 +99,8 @@ class PlayFailed(Exception):
 
 
 class Client:
-    def __init__(self, peer: str, agent: str) -> None:
+    def __init__(self, peer: str, agent: str, audio: bool = False) -> None:
+        self.audio = audio             # a radio listener: gets the AAC audio only, not the video
         self.q: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=CLIENT_QUEUE)
         self.peer, self.agent = peer, agent
         self.connected = time.time()
@@ -149,6 +151,7 @@ class Broadcaster:
         self.log = _ChannelLog(log, {"channel": slug})
         self.caps = caps or FFmpegCaps()
         self.clients: set[Client] = set()
+        self._adts = AdtsExtractor()    # lifts the audio out of the shared stream for radio listeners
         self.task: asyncio.Task | None = None
         self.proc: asyncio.subprocess.Process | None = None
         self._skip = asyncio.Event()
@@ -192,12 +195,12 @@ class Broadcaster:
         return self.cfg.data_dir / ("logo.png" if self.legacy else f"logo_{self.slug}.png")
 
     # -- clients ------------------------------------------------------------
-    def add_client(self, peer: str, agent: str) -> Client | None:
+    def add_client(self, peer: str, agent: str, audio: bool = False) -> Client | None:
         if len(self.clients) >= int(self.settings["stream"]["max_clients"]):
             return None
-        c = Client(peer, agent)
+        c = Client(peer, agent, audio)
         self.clients.add(c)
-        self.log.info("client connected", extra={"peer": peer, "agent": agent[:80], "clients": len(self.clients)})
+        self.log.info("client connected", extra={"peer": peer, "agent": agent[:80], "clients": len(self.clients), "radio": audio})
         if self.task is None or self.task.done():
             self._stopping = False
             self.task = asyncio.create_task(self._run(), name="broadcaster")
@@ -212,9 +215,12 @@ class Broadcaster:
 
     def _fanout(self, data: bytes) -> None:
         self.bytes_out += len(data)
+        audio = self._adts.feed(data) if any(c.audio for c in self.clients) else b""
         for c in list(self.clients):
+            if c.audio and not audio:
+                continue
             try:
-                c.q.put_nowait(data)
+                c.q.put_nowait(audio if c.audio else data)
             except asyncio.QueueFull:
                 # A client that cannot keep up must not stall everyone else.
                 c.dropped = True
@@ -954,7 +960,7 @@ class Broadcaster:
         healthy = self.state == "idle" or (self.last_data_at is not None and now - self.last_data_at < 30) \
             or (self.session_started is not None and now - self.session_started < 30)
         return {
-            "channel": self.slug, "state": self.state, "healthy": bool(healthy), "clients": len(self.clients),
+            "channel": self.slug, "state": self.state, "healthy": bool(healthy), "clients": len(self.clients), "radio_listeners": sum(c.audio for c in self.clients),
             "client_list": [{"peer": c.peer, "agent": c.agent[:60], "seconds": int(now - c.connected), "bytes": c.bytes}
                             for c in self.clients],
             "mode": self.settings["stream"]["mode"],

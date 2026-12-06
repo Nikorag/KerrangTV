@@ -135,9 +135,13 @@ Open **http://localhost:8080**. The library is loaded on first start and all thr
 | M3U playlist (all channels) | `http://<host>:8080/playlist.m3u?apikey=<key>` |
 | XMLTV guide (all channels) | `http://<host>:8080/epg.xml?apikey=<key>` |
 | Streams (MPEG-TS) | `http://<host>:8080/stream.ts?apikey=<key>`, `/stream/scuzz.ts?apikey=<key>`, `/stream/prock.ts?apikey=<key>` |
+| Radio playlist (audio only, all channels) | `http://<host>:8080/radio.m3u?apikey=<key>` |
+| Radio feeds (AAC) | `http://<host>:8080/radio.aac?apikey=<key>`, `/radio/scuzz.aac?apikey=<key>`, `/radio/prock.aac?apikey=<key>` |
 | Health check | `http://<host>:8080/healthz` |
 
 **The API key.** The playlist, guide and every stream need an `apikey` query parameter, and are refused (401) without it. Set it with the `API_KEY` environment variable. If you do not, a random key is generated on the first start, kept in the data volume, and printed once in the logs (`docker compose logs kerrang | grep api_key`). The control room's **Dashboard → IPTV endpoints** always shows the key and the full URLs with it filled in, so copy those. The playlist you download already has the key inside every stream and guide URL, so players only need the playlist URL.
+
+**Radio.** Every channel also has an audio-only feed, so you can tune in like an internet radio station in VLC, a phone radio app, Sonos or Home Assistant. It is the channel's own audio lifted out of the video stream that is already running (no extra encoding, and listeners count towards `max_clients`). Players that ask for it get the current artist and title as ICY now-playing text. A channel that only has radio listeners still produces its video, because the feed shares the one pipeline.
 
 Quick test without any IPTV software: `vlc "http://<host>:8080/stream.ts?apikey=<key>"` or `mpv "http://<host>:8080/stream/scuzz.ts?apikey=<key>"`.
 
@@ -304,6 +308,7 @@ The reasoning, the alternatives that were tried and the known limits are in [doc
 | `GET /playlist.m3u?apikey=` | M3U playlist, all channels (`&channel=` for one). Needs the API key |
 | `GET /epg.xml?apikey=` | XMLTV guide, all channels (`&channel=` for one). Needs the API key |
 | `GET /stream.ts?apikey=` | Kerrang! stream. Needs the API key |
+| `GET /radio.aac?apikey=`, `/radio/{slug}.aac`, `/radio.m3u` | Audio-only AAC feed of a channel, and a playlist of them. Need the API key |
 | `GET /stream/{channel}.ts?apikey=` | Stream for `scuzz` or `prock`. Needs the API key |
 | `GET /logo.png`, `GET /logo/{channel}.png` | Channel logos |
 | `GET /healthz` | Health check, used by the container |

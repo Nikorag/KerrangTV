@@ -9,7 +9,7 @@ from app.youtube import YouTube
 from .conftest import API_KEY, login, make_config, populate
 
 RAW = {"X-Test-Raw": "1"}                  # send the request exactly as written (see conftest)
-FEEDS = ("/playlist.m3u", "/epg.xml", "/stream.ts", "/stream/scuzz.ts", "/stream/prock.ts", "/stream")
+FEEDS = ("/playlist.m3u", "/radio.m3u", "/radio.aac", "/radio/scuzz.aac", "/epg.xml", "/stream.ts", "/stream/scuzz.ts", "/stream/prock.ts", "/stream")
 
 
 async def serve(tmp_path, fake, **cfg):

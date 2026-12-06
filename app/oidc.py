@@ -82,8 +82,8 @@ class Oidc:
             return "OIDC_ISSUER must be a URL such as https://id.example.com/realms/main"
         if u.scheme == "http" and u.hostname not in ("localhost", "127.0.0.1", "::1") and not c.oidc_allow_http:
             return "OIDC_ISSUER must be https (set OIDC_ALLOW_HTTP=true only for testing)"
-        if c.oidc_client_auth not in ("basic", "post"):
-            return "OIDC_CLIENT_AUTH must be basic or post"
+        if c.oidc_client_auth not in ("auto", "basic", "post"):
+            return "OIDC_CLIENT_AUTH must be auto, basic or post"
         if not (self.emails or self.domains or self.subjects or self.groups):
             return ("no one is allowed to sign in: set at least one of OIDC_ALLOWED_EMAILS, OIDC_ALLOWED_DOMAINS, "
                     "OIDC_ALLOWED_SUBJECTS or OIDC_ALLOWED_GROUPS")
@@ -213,7 +213,10 @@ class Oidc:
                 "code_verifier": saved["v"], "client_id": self.cfg.oidc_client_id}
         auth = None
         if self.cfg.oidc_client_secret:
-            if self.cfg.oidc_client_auth == "post":
+            mode = self.cfg.oidc_client_auth
+            if mode == "auto":      # Basic only when the provider says it takes it; some (Pocket ID) ignore it and list nothing
+                mode = "basic" if "client_secret_basic" in (doc.get("token_endpoint_auth_methods_supported") or []) else "post"
+            if mode == "post":
                 form["client_secret"] = self.cfg.oidc_client_secret
             else:
                 auth = aiohttp.BasicAuth(self.cfg.oidc_client_id, self.cfg.oidc_client_secret)

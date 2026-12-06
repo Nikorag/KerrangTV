@@ -41,7 +41,7 @@ The login page then shows a **Sign in with …** button. If something is wrong w
 | `OIDC_NAME` | `Single sign-on` | Label on the button |
 | `OIDC_SCOPES` | `openid profile email` | Add `groups` if your provider needs it asked for |
 | `OIDC_REDIRECT_URL` | *(derived)* | Override the callback address. By default `AUDIENCE_PUBLIC_URL` / `PUBLIC_URL` or the address you browsed to is used |
-| `OIDC_CLIENT_AUTH` | `basic` | How the secret is sent to the token endpoint: `basic` or `post` |
+| `OIDC_CLIENT_AUTH` | `auto` | How the secret is sent to the token endpoint: `basic` (header), `post` (form body) or `auto` (basic only if the provider advertises it, otherwise post). If the log says `Client id or secret not provided`, set `post` |
 | `OIDC_ALLOW_HTTP` | `false` | Permit a plain-`http` issuer on a private network |
 
 A person is allowed if **any** rule matches. Matching is case-insensitive.

@@ -57,7 +57,7 @@ class Config:
     oidc_require_verified_email: bool = True
     oidc_only: bool = False        # no username/password sign-in at all
     oidc_allow_http: bool = False  # allow a non-loopback http:// issuer (testing only)
-    oidc_client_auth: str = "basic"   # basic | post
+    oidc_client_auth: str = "auto"   # auto | basic | post
     api_key: str = ""             # required as ?apikey= on the playlist, guide and streams; empty = generated on first run
     admin_user: str = ""
     admin_password: str = ""
@@ -113,7 +113,7 @@ class Config:
             oidc_require_verified_email=_bool("OIDC_REQUIRE_VERIFIED_EMAIL", True),
             oidc_only=_bool("OIDC_ONLY", False),
             oidc_allow_http=_bool("OIDC_ALLOW_HTTP", False),
-            oidc_client_auth=os.environ.get("OIDC_CLIENT_AUTH", "basic").strip().lower() or "basic",
+            oidc_client_auth=os.environ.get("OIDC_CLIENT_AUTH", "auto").strip().lower() or "auto",
             api_key=os.environ.get("API_KEY", "").strip(),
             admin_user=os.environ.get("ADMIN_USER", ""),
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),

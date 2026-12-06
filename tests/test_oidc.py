@@ -348,7 +348,7 @@ def test_oidc_settings_come_from_the_environment(monkeypatch, tmp_path):
     c = Config.from_env()
     assert c.oidc_issuer == "https://id.example.com/realms/main" and c.oidc_client_secret == "from-file"
     assert (c.oidc_only, c.oidc_name, c.oidc_require_verified_email, c.oidc_groups_claim) == (True, "Acme", False, "roles")
-    assert c.oidc_scopes == "openid profile email" and c.oidc_client_auth == "basic"
+    assert c.oidc_scopes == "openid profile email" and c.oidc_client_auth == "auto"
 
 
 async def test_login_assets_are_revalidated_so_upgrades_apply(client):
@@ -356,3 +356,26 @@ async def test_login_assets_are_revalidated_so_upgrades_apply(client):
         r = await client.get(path)
         assert r.status == 200 and r.headers["Cache-Control"].startswith("no-cache"), path
     assert "max-age=0" in (await client.get("/p/login.js")).headers["Cache-Control"]
+
+
+async def test_client_secret_goes_in_the_body_unless_basic_is_advertised(tmp_path, fake, idp):
+    idp.basic_only_header_ignored = True                      # like Pocket ID: reads the form body only, advertises nothing
+    c = await serve(tmp_path, fake, idp)
+    try:
+        assert (await signin(c, idp)).status == 200 and idp.seen["token"].get("client_secret") == CLIENT_SECRET
+    finally:
+        await c.close()
+    idp.basic_only_header_ignored, idp.auth_methods = False, ["client_secret_basic", "client_secret_post"]
+    c = await serve(tmp_path, fake, idp)
+    try:
+        assert (await signin(c, idp)).status == 200 and "client_secret" not in idp.seen["token"]
+    finally:
+        await c.close()
+
+
+async def test_control_room_csp_allows_youtube_thumbnails_but_the_public_pages_do_not(client):
+    client.app["auth"].create_user("admin", "a-strong-password-1")
+    await client.post("/api/auth/login", json={"username": "admin", "password": "a-strong-password-1"})
+    admin_csp = (await client.get("/")).headers["Content-Security-Policy"]
+    assert "img-src 'self' data: blob: https://i.ytimg.com;" in admin_csp and "script-src 'self' 'unsafe-inline'" in admin_csp
+    assert "ytimg" not in (await client.get("/login")).headers["Content-Security-Policy"]

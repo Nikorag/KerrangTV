@@ -87,7 +87,7 @@ async def auth_middleware(request: web.Request, handler):
     return await handler(request)
 
 
-_ADMIN_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+_ADMIN_CSP = ("default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; "
               "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
               "form-action 'self'")
 _PUBLIC_CSP = ("default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "

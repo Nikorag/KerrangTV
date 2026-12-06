@@ -40,6 +40,8 @@ class MockIdP:
         r.add_get("/userinfo", self.userinfo)
         self.server = TestServer(self.app)
         self.discovery_issuer: str | None = None
+        self.auth_methods: list[str] | None = None      # advertised token_endpoint_auth_methods_supported
+        self.basic_only_header_ignored = False          # emulate a provider that only reads the form body
 
     async def start(self) -> str:
         await self.server.start_server()
@@ -55,7 +57,8 @@ class MockIdP:
             "issuer": self.discovery_issuer or self.issuer,
             "authorization_endpoint": self.issuer + "/authorize", "token_endpoint": self.issuer + "/token",
             "jwks_uri": self.issuer + "/jwks", "userinfo_endpoint": self.issuer + "/userinfo",
-            "id_token_signing_alg_values_supported": ["RS256"], "code_challenge_methods_supported": ["S256"]})
+            "id_token_signing_alg_values_supported": ["RS256"], "code_challenge_methods_supported": ["S256"],
+            **({"token_endpoint_auth_methods_supported": self.auth_methods} if self.auth_methods else {})})
 
     async def authorize(self, request):
         q = request.query
@@ -69,7 +72,7 @@ class MockIdP:
 
     def _basic_ok(self, request, form) -> bool:
         h = request.headers.get("Authorization", "")
-        if h.startswith("Basic "):
+        if h.startswith("Basic ") and not self.basic_only_header_ignored:
             return base64.b64decode(h[6:]).decode() == f"{CLIENT_ID}:{CLIENT_SECRET}"
         return form.get("client_secret") == CLIENT_SECRET
 

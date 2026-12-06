@@ -174,6 +174,7 @@ Set these in the `environment:` section of your Compose file. If you use the Com
 | `API_KEY` | *(generated)* | Key required as `?apikey=` on the playlist, guide and streams. Empty means one is generated on first start and kept in the data volume |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Create the first administrator on first start. Leave `ADMIN_PASSWORD` empty to use the one-time token in the logs at `/setup` instead. The playlist, guide and streams are never password protected, because players cannot log in |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ALLOWED_EMAILS` / `_DOMAINS` / `_SUBJECTS` / `_GROUPS`, `OIDC_ONLY` | *(empty)* | Optional single sign-on for the control room. Off unless an issuer, client and at least one allow rule are set. See [docs/OIDC.md](docs/OIDC.md) |
+| `OPENAI_API_KEY` (or `_FILE`), `OPENAI_MODEL`, `OPENAI_BASE_URL`, `OPENAI_TIMEOUT` | *(empty)*, *(empty)*, OpenAI, `60` | Optional AI-assisted curation, off unless a key and a model are set. See [docs/AI_CURATION.md](docs/AI_CURATION.md) |
 | `AUDIENCE_PUBLIC_URL` | *(empty)* | Public https address put into the on-screen QR codes. Must be reachable from viewers' phones |
 | `SECRET_KEY` | *(generated)* | Key for hashing viewer identifiers. Generated once and kept in the database when empty |
 | `TRUST_PROXY` / `COOKIE_SECURE` | `auto` / `auto` | Behind a reverse proxy or Cloudflare Tunnel, see [docs/AUDIENCE.md](docs/AUDIENCE.md#reverse-proxy-and-cloudflare-tunnel) |
@@ -354,6 +355,7 @@ The suite covers scheduling rules over a 240-item library, the three channels an
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, the alternatives considered and why, and the limits
 - [docs/AUDIENCE.md](docs/AUDIENCE.md): the login, voting, text-in, requests, QR codes, moderation, privacy and the audience API
 - [docs/CHANNELS.md](docs/CHANNELS.md): adding, copying, switching off, archiving and deleting channels
+- [docs/AI_CURATION.md](docs/AI_CURATION.md): optional AI-assisted curation: suggestions matched to real YouTube videos and approved by you
 - [docs/STYLES.md](docs/STYLES.md): reusable programming styles, per-channel overrides, dayparts and exclusions
 - [docs/LIBRARIES.md](docs/LIBRARIES.md): separate music libraries, assigning them to channels, sharing tracks, import and export
 - [docs/OIDC.md](docs/OIDC.md): single sign-on with OpenID Connect

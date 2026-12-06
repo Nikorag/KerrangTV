@@ -370,8 +370,56 @@ def _m7_assets(db: Database) -> None:
                      (slug, it["id"], it["category"]))
 
 
+AI_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ai_jobs (                -- an AI-assisted curation run
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind             TEXT NOT NULL DEFAULT 'curate',
+    prompt           TEXT NOT NULL,
+    params           TEXT NOT NULL DEFAULT '{}',    -- JSON: the controls the administrator set
+    plan             TEXT NOT NULL DEFAULT '{}',    -- JSON: what the model said it would do
+    status           TEXT NOT NULL DEFAULT 'queued', -- queued | running | completed | cancelled | failed | interrupted
+    target           INTEGER NOT NULL DEFAULT 50,
+    found            INTEGER NOT NULL DEFAULT 0,    -- candidates that are worth reviewing so far
+    batches          INTEGER NOT NULL DEFAULT 0,
+    library_id       INTEGER,                       -- where approved tracks are imported by default
+    usage            TEXT NOT NULL DEFAULT '{}',    -- JSON: provider requests and tokens
+    note             TEXT NOT NULL DEFAULT '',
+    error            TEXT NOT NULL DEFAULT '',
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    created_at       REAL NOT NULL,
+    updated_at       REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_candidates (          -- a proposed track: names from the model, video from YouTube
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id       INTEGER NOT NULL,
+    batch        INTEGER NOT NULL DEFAULT 0,
+    artist       TEXT NOT NULL DEFAULT '',
+    title        TEXT NOT NULL DEFAULT '',
+    year         INTEGER,
+    genre        TEXT NOT NULL DEFAULT '',
+    video_id     TEXT,                              -- only ever taken from a YouTube result
+    url          TEXT NOT NULL DEFAULT '',
+    duration     REAL NOT NULL DEFAULT 0,
+    thumbnail    TEXT NOT NULL DEFAULT '',
+    found_title  TEXT NOT NULL DEFAULT '',          -- the YouTube video's own title
+    channel      TEXT NOT NULL DEFAULT '',
+    confidence   REAL NOT NULL DEFAULT 0,
+    warnings     TEXT NOT NULL DEFAULT '[]',
+    alternatives TEXT NOT NULL DEFAULT '[]',        -- other YouTube results the administrator can switch to
+    status       TEXT NOT NULL DEFAULT 'proposed',  -- proposed | approved | rejected | imported | duplicate
+    item_id      INTEGER,
+    created_at   REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_candidates_job ON ai_candidates(job_id, status);
+"""
+
+
+def _m8_ai(db: Database) -> None:
+    db.script(AI_SCHEMA)
+
+
 MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries),
-              (6, _m6_styles), (7, _m7_assets)]
+              (6, _m6_styles), (7, _m7_assets), (8, _m8_ai)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -381,7 +429,7 @@ except ImportError:                     # pragma: no cover - psycopg is only nee
     IntegrityError = (sqlite3.IntegrityError,)
 
 # Tables whose primary key is an `id` the application reads back after INSERT (cursor.lastrowid).
-ID_TABLES = {"items", "libraries", "styles", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
+ID_TABLES = {"items", "libraries", "styles", "ai_jobs", "ai_candidates", "users", "polls", "poll_choices", "poll_votes", "messages", "blocks", "requests"}
 
 
 class Database:

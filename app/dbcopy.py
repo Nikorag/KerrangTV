@@ -22,7 +22,7 @@ from .scheduler import create_timeline_table
 
 SKIP = {"sessions", "rate_hits"}
 # parents before children
-ORDER = ["items", "channel_assets", "settings", "meta", "styles", "channels", "libraries", "library_items", "channel_libraries", "users", "polls",
+ORDER = ["items", "channel_assets", "settings", "meta", "styles", "channels", "libraries", "library_items", "channel_libraries", "ai_jobs", "ai_candidates", "users", "polls",
          "poll_choices", "poll_votes", "messages", "blocks", "requests", "stills"]
 SEEDED = ("settings", "meta", "styles", "channels", "libraries", "library_items", "channel_libraries")   # the new database has its own
 

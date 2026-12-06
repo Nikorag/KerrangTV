@@ -27,6 +27,8 @@ from .adminapi import setup_admin_routes
 from .assets import Assets
 from .assetsapi import setup_asset_routes
 from .catalogue import Catalogue
+from .curation.service import Curation
+from .curationapi import setup_curation_routes
 from .channelsapi import setup_channel_routes
 from .libraryapi import setup_library_routes
 from .styles import Styles
@@ -164,6 +166,7 @@ async def _startup(app: web.Application) -> None:
     cfg: Config = app["cfg"]
     lib: Library = app["lib"]
     _seed(app)
+    app["curation"].recover()
     app["auth"].bootstrap()
     if cfg.have_ffmpeg():
         await app["caps"].probe(cfg.ffmpeg)
@@ -191,6 +194,7 @@ async def _cleanup(app: web.Application) -> None:
         t.cancel()
     await asyncio.gather(*app.get("bg", []), return_exceptions=True)
     await app["lib"].jobs.cancel()
+    await app["curation"].shutdown()
     await asyncio.gather(*(ch.broadcaster.stop() for ch in app["channels"].values()), return_exceptions=True)
     app["db"].close()
 
@@ -222,6 +226,7 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     registry.styles = styles
     assets = Assets(db, channels)
     registry.assets = assets
+    curation = Curation(db, lib, yt, cfg)
     registry.load()
     if not channels:
         raise RuntimeError("no active channel: restore one with the channels API or from an earlier database backup")
@@ -229,7 +234,7 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     assert primary is not None
     # "settings" is the shared view (stream / checks / audience sections); "sched" / "broadcaster" are the default
     # channel's, kept for single-channel callers
-    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry, catalogue=catalogue, styles=styles, assets=assets,
+    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry, catalogue=catalogue, styles=styles, assets=assets, curation=curation,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
                sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, oidc=oidc, audience=audience)
     setup_routes(app)
@@ -238,6 +243,7 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     setup_library_routes(app)
     setup_style_routes(app)
     setup_asset_routes(app)
+    setup_curation_routes(app)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     return app

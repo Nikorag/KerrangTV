@@ -83,7 +83,7 @@ Logo (uploaded per channel), name, guide entry, QR label, ticker colours and lab
 A channel can also override how the shared stream looks, for itself only: `channel.branding` in its settings holds any of
 
 `logo_enabled`, `logo_width_pct`, `logo_margin_x`, `logo_margin_y`, `logo_opacity`, `caption_enabled`, `caption_start`,
-`caption_seconds`, `caption_margin_x`, `caption_margin_y`, `caption_font`, `caption_color`, `caption_box_color`.
+`caption_seconds`, `caption_end_enabled`, `caption_end_before`, `caption_end_seconds`, `caption_margin_x`, `caption_margin_y`, `caption_font`, `caption_color`, `caption_box_color`.
 
 Anything not listed uses the shared `stream` setting of the same name. Colours are `#RRGGBB`. The artist line of the
 caption uses `caption_color` on `caption_box_color`; the title line is the reverse. A patch to `branding` replaces the

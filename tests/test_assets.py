@@ -269,3 +269,16 @@ def test_every_branding_key_is_a_real_stream_setting():
     from app.settings import DEFAULTS
     assert BRANDING_KEYS <= set(DEFAULTS["stream"])
     assert json.dumps(sorted(BRANDING_KEYS))
+
+
+async def test_end_caption_settings_validate_and_can_be_a_channel_look(client):
+    r = await client.put("/api/settings", json={"stream": {"caption_end_before": 1}})
+    assert r.status == 400
+    r = await client.put("/api/settings", json={"stream": {"caption_end_enabled": "yes"}})
+    assert r.status == 400
+    r = await client.put("/api/settings?channel=scuzz", json={"channel": {"branding": {
+        "caption_end_enabled": True, "caption_end_before": 15, "caption_end_seconds": 6}}})
+    assert r.status == 200
+    s = client.app["channels"]["scuzz"].settings["stream"]
+    assert (s["caption_end_enabled"], s["caption_end_before"], s["caption_end_seconds"]) == (True, 15, 6)
+    assert client.app["channels"]["prock"].settings["stream"]["caption_end_enabled"] is False   # other channels keep the shared look

@@ -244,7 +244,8 @@ const MGR = (() => {
       });
     },
     BRAND: [["logo_enabled", "Show logo", "bool"], ["logo_width_pct", "Logo width (% of frame)", "number"], ["logo_margin_x", "Logo margin X", "number"], ["logo_margin_y", "Logo margin Y", "number"], ["logo_opacity", "Logo opacity (0-1)", "number"],
-      ["caption_enabled", "Show 'now playing' caption", "bool"], ["caption_start", "Caption starts (s)", "number"], ["caption_seconds", "Caption shown for (s)", "number"], ["caption_margin_x", "Caption margin X", "number"], ["caption_margin_y", "Caption margin Y", "number"],
+      ["caption_enabled", "Show caption at the start", "bool"], ["caption_start", "Start caption after (s)", "number"], ["caption_seconds", "Start caption shown for (s)", "number"],
+      ["caption_end_enabled", "Show caption near the end", "bool"], ["caption_end_before", "End caption this many s before the end", "number"], ["caption_end_seconds", "End caption shown for (s)", "number"], ["caption_margin_x", "Caption margin X", "number"], ["caption_margin_y", "Caption margin Y", "number"],
       ["caption_font", "Caption font", "text"], ["caption_color", "Caption colour", "color"], ["caption_box_color", "Caption box colour", "color"]],
     async assets(slug) {
       const q = "?channel=" + encodeURIComponent(slug);

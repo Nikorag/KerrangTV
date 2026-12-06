@@ -19,12 +19,14 @@ def _list(channels) -> list[dict]:
 
 def stream_path(ch: dict) -> str:
     slug = ch.get("slug") or "kerrang"
-    return "/stream.ts" if slug == "kerrang" else f"/stream/{slug}.ts"
+    legacy = ch.get("legacy", slug == "kerrang")        # the original channel keeps /stream.ts and /logo.png
+    return "/stream.ts" if legacy else f"/stream/{slug}.ts"
 
 
 def logo_url(ch: dict, base_url: str) -> str:
     slug = ch.get("slug") or "kerrang"
-    return ch.get("logo_url") or base_url + ("/logo.png" if slug == "kerrang" else f"/logo/{slug}.png")
+    legacy = ch.get("legacy", slug == "kerrang")
+    return ch.get("logo_url") or base_url + ("/logo.png" if legacy else f"/logo/{slug}.png")
 
 
 def keyed(url: str, apikey: str) -> str:

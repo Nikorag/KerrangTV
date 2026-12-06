@@ -9,6 +9,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -35,18 +36,23 @@ def norm_category(c: Any) -> str:
     return c if c in CATEGORIES else "other"
 
 
-def norm_channels(v: Any) -> str:
+def norm_channels(v: Any, known_names: dict[str, str] | None = None) -> str:
     """'' (every channel) or a comma-separated list of known channel slugs.
-    Accepts a list, or text split on commas/spaces/semicolons/pipes."""
+    Accepts a list, or text split on commas/spaces/semicolons/pipes. `known_names` maps each channel's slug to its
+    name (the channels that exist now); a name or slug both match."""
     if v is None:
         return ""
     parts = v if isinstance(v, (list, tuple)) else re.split(r"[,;|\s]+", str(v))
-    known = [c["slug"] for c in CHANNELS]
+    if known_names is None:
+        known_names = {c["slug"]: str(c.get("channel", {}).get("name") or c["slug"]) for c in CHANNELS}
+    known = list(known_names)
     alias = {"p-rock": "prock", "p_rock": "prock", "kerrang!": "kerrang", "all": "", "*": ""}
+    for slug, name in known_names.items():
+        alias.setdefault(re.sub(r"[^a-z0-9]+", "", name.lower()), slug)
     out = []
     for raw in parts:
         slug = str(raw).strip().lower()
-        slug = alias.get(slug, slug)
+        slug = alias.get(slug, alias.get(re.sub(r"[^a-z0-9]+", "", slug), slug))
         if not slug:
             continue
         if slug not in known:
@@ -138,6 +144,8 @@ class Library:
         self.still_state = {"running": False}
         self.check_state = {"running": False, "last_run": None, "last_result": "", "checked_total": 0}
         self.on_unavailable = None      # callback(item_id): lets the scheduler drop future airings
+        # {slug: name} of the channels that exist now (set by the channel registry); None = the built-in three
+        self.known_channels: Callable[[], dict[str, str] | None] = lambda: None
 
     # -- queries ------------------------------------------------------------
     def list_items(self, q: str = "", category: str = "", status: str = "", genre: str = "", enabled: str = "",
@@ -231,7 +239,7 @@ class Library:
             genre=str(rec.get("genre") or "").strip().lower()[:60], category=norm_category(rec.get("category")),
             weight=max(0.0, min(float(weight if weight is not None else 1.0), 100.0)), enabled=1 if enabled else 0,
             status=status if status in ("ok", "unchecked") else "unchecked",
-            status_detail="", added_via=via, channels=norm_channels(rec.get("channels")),
+            status_detail="", added_via=via, channels=norm_channels(rec.get("channels"), self.known_channels()),
         )
         return item_id, "added"
 

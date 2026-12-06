@@ -10,37 +10,27 @@ from typing import Any
 
 from aiohttp import web
 
-from . import __version__, ident
+from . import __version__
 from .config import Config
 from .db import Database, open_db
 from .oidc import Oidc
 from .library import Library
 from .logsetup import setup as setup_logging
-from .scheduler import Scheduler
-from .settings import CHANNELS, PRIMARY, ChannelSettings, Settings
-from .streamer import Broadcaster, FFmpegCaps
+from .channels import Channel, ChannelRegistry, default_channel
+from .settings import Settings
+from .streamer import FFmpegCaps
 from .audience import Audience
 from .auth import AuthService
 from .authweb import auth_middleware, security_headers
 from .ratelimit import RateLimiter
 from .adminapi import setup_admin_routes
+from .channelsapi import setup_channel_routes
 from .web import error_middleware, setup_routes
 from .youtube import YouTube
 
 log = logging.getLogger("main")
 SEED_DIR = Path(__file__).parent / "seed"
 SEED_FILE = SEED_DIR / "library.json"
-
-
-class Channel:
-    """One linear channel: its settings view, schedule and broadcaster."""
-
-    def __init__(self, slug: str, settings: ChannelSettings, sched: Scheduler, broadcaster: Broadcaster) -> None:
-        self.slug, self.settings, self.sched, self.broadcaster = slug, settings, sched, broadcaster
-
-    def info(self) -> dict[str, Any]:
-        """Channel identity for the playlist / guide."""
-        return {**self.settings["channel"], "slug": self.slug}
 
 
 class SysMon:
@@ -94,7 +84,9 @@ async def _ticker(app: web.Application) -> None:
     n = 0
     while True:
         try:
-            for ch in app["channels"].values():
+            for ch in list(app["channels"].values()):
+                if not ch.enabled:
+                    continue
                 ch.sched.ensure()
                 if n % 720 == 0:
                     ch.sched.prune()
@@ -164,23 +156,13 @@ def _seed(app: web.Application) -> None:
 
 async def _startup(app: web.Application) -> None:
     cfg: Config = app["cfg"]
-    db: Database = app["db"]
     lib: Library = app["lib"]
     _seed(app)
     app["auth"].bootstrap()
     if cfg.have_ffmpeg():
         await app["caps"].probe(cfg.ffmpeg)
-        for ch in app["channels"].values() if cfg.builtin_ident else ():
-            key = "builtin_ident" if ch.slug == PRIMARY else f"builtin_ident:{ch.slug}"
-            if db.meta_get(key) is not None:
-                continue
-            path = await ident.ensure_builtin_ident(cfg.ffmpeg, ch.broadcaster.logo_path, cfg.media_dir, ch.slug)
-            if path:
-                lib.add_record({"source": "local", "location": ident.rel_path(ch.slug),
-                                "title": "Station ident (built-in)", "artist": ch.settings["channel"]["name"],
-                                "duration": ident.SECONDS, "category": "ident", "status": "ok", "weight": 0.5,
-                                "channels": ch.slug}, via="builtin")
-                db.meta_set(key, "1")
+        for ch in list(app["channels"].values()):
+            await app["registry"].ensure_ident(ch)
     else:
         log.error("ffmpeg not found - the stream endpoint will not work", extra={"ffmpeg": cfg.ffmpeg})
     on_air = {}
@@ -214,32 +196,33 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     db = open_db(cfg)
     base = Settings(db)
     yt = yt or YouTube(cookies_file=cfg.cookies_file, extra_opts=cfg.ytdlp_opts)
-    views = {c["slug"]: ChannelSettings(base, c) for c in CHANNELS}
-    settings = views[PRIMARY]
-    lib = Library(db, settings, yt, cfg.media_dir, cfg.ffprobe, cfg.ffmpeg)
+    lib = Library(db, base, yt, cfg.media_dir, cfg.ffprobe, cfg.ffmpeg)
     caps = FFmpegCaps()                 # probed once, shared by every channel
-    channels: dict[str, Channel] = {}
-    for slug, view in views.items():
-        sched = Scheduler(db, view, channel=slug)
-        channels[slug] = Channel(slug, view, sched, Broadcaster(cfg, db, view, sched, lib, yt, slug=slug, caps=caps))
+    channels: dict[str, Channel] = {}   # filled by the registry from the `channels` table, and changed at runtime
 
     def drop_everywhere(item_id: int) -> None:
         for ch in channels.values():
             ch.sched.drop_item(item_id)
     lib.on_unavailable = drop_everywhere   # a video found dead is pulled from every upcoming schedule
-    primary = channels[PRIMARY]
     limiter = RateLimiter(db)
     auth = AuthService(db, cfg, limiter)
     oidc = Oidc(cfg, lambda: auth.secret)
     audience = Audience(db, cfg, base, channels, auth, limiter)
-    for ch in channels.values():
-        ch.broadcaster.audience = audience
-    # "settings" / "sched" / "broadcaster" are the primary channel's, kept for single-channel callers
-    app.update(cfg=cfg, db=db, settings=settings, yt=yt, lib=lib, channels=channels, caps=caps,
+    registry = ChannelRegistry(cfg=cfg, db=db, base=base, lib=lib, yt=yt, caps=caps, audience=audience, channels=channels)
+    lib.known_channels = registry.known
+    registry.load()
+    if not channels:
+        raise RuntimeError("no active channel: restore one with the channels API or from an earlier database backup")
+    primary = default_channel(channels)
+    assert primary is not None
+    # "settings" is the shared view (stream / checks / audience sections); "sched" / "broadcaster" are the default
+    # channel's, kept for single-channel callers
+    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
                sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, oidc=oidc, audience=audience)
     setup_routes(app)
     setup_admin_routes(app)
+    setup_channel_routes(app)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     return app

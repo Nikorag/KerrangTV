@@ -83,17 +83,19 @@ def create_timeline_table(db: Database, table: str) -> None:
     ensure_timeline_columns(db)
 
 
-def timeline_table(channel: str) -> str:
-    return "timeline" if channel == PRIMARY else f"timeline_{channel}"
+def timeline_table(channel: str, legacy: bool | None = None) -> str:
+    """The original channel's timeline is the base-schema table; every other channel has timeline_<slug>."""
+    legacy = channel == PRIMARY if legacy is None else legacy
+    return "timeline" if legacy else f"timeline_{channel}"
 
 
 class Scheduler:
     def __init__(self, db: Database, settings: Settings, rng: random.Random | None = None,
-                 clock: Callable[[], float] = time.time, channel: str = PRIMARY) -> None:
+                 clock: Callable[[], float] = time.time, channel: str = PRIMARY, legacy: bool | None = None) -> None:
         if not re.fullmatch(r"[a-z0-9_]{1,24}", channel):
             raise ValueError(f"bad channel slug {channel!r}")
         self.channel = channel
-        self.table = timeline_table(channel)
+        self.table = timeline_table(channel, legacy)
         if self.table != "timeline":
             create_timeline_table(db, self.table)
             db = _TimelineDB(db, self.table)   # type: ignore[assignment]

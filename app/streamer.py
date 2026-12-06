@@ -142,9 +142,10 @@ class _ChannelLog(logging.LoggerAdapter):
 
 class Broadcaster:
     def __init__(self, cfg: Config, db: Database, settings: Settings, sched: Scheduler, lib: Library, yt: YouTube,
-                 slug: str = PRIMARY, caps: FFmpegCaps | None = None) -> None:
+                 slug: str = PRIMARY, caps: FFmpegCaps | None = None, legacy: bool | None = None) -> None:
         self.cfg, self.db, self.settings, self.sched, self.lib, self.yt = cfg, db, settings, sched, lib, yt
         self.slug = slug
+        self.legacy = slug == PRIMARY if legacy is None else bool(legacy)    # the original channel keeps un-suffixed file names
         self.log = _ChannelLog(log, {"channel": slug})
         self.caps = caps or FFmpegCaps()
         self.clients: set[Client] = set()
@@ -188,7 +189,7 @@ class Broadcaster:
     @property
     def custom_logo_path(self) -> Path:
         """Where an uploaded logo for this channel lives."""
-        return self.cfg.data_dir / ("logo.png" if self.slug == PRIMARY else f"logo_{self.slug}.png")
+        return self.cfg.data_dir / ("logo.png" if self.legacy else f"logo_{self.slug}.png")
 
     # -- clients ------------------------------------------------------------
     def add_client(self, peer: str, agent: str) -> Client | None:
@@ -696,7 +697,7 @@ class Broadcaster:
         out, y = "", h - bottom
         for i, (text, size, colour, box) in reversed(list(enumerate(lines))):
             # text comes from a file so no title can break the filter syntax
-            f = self.cfg.data_dir / (f"caption{i}.txt" if self.slug == PRIMARY else f"caption{i}_{self.slug}.txt")
+            f = self.cfg.data_dir / (f"caption{i}.txt" if self.legacy else f"caption{i}_{self.slug}.txt")
             f.write_text(" ".join(text.split())[:70], encoding="utf-8")
             y -= size + 2 * pad
             out += (f",drawtext=fontfile='{esc(font)}':textfile='{esc(f)}':expansion=none:fontsize={size}:"

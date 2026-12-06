@@ -208,7 +208,36 @@ def _m3_stills(db: Database) -> None:
     db.script(STILLS_SCHEMA)
 
 
-MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills)]
+CHANNELS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS channels (
+    slug       TEXT PRIMARY KEY,                 -- stable id: used in URLs, settings keys and timeline_<slug>
+    enabled    INTEGER NOT NULL DEFAULT 1,       -- off: kept (and editable) but not on air, in the playlist or the guide
+    archived   INTEGER NOT NULL DEFAULT 0,       -- archived: not running at all; configuration and data are kept
+    legacy     INTEGER NOT NULL DEFAULT 0,       -- the original channel: plain settings section names, /stream.ts, /logo.png
+    position   INTEGER NOT NULL DEFAULT 0,
+    preset     TEXT NOT NULL DEFAULT '{}',       -- JSON: the channel's starting identity / schedule / interaction
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+"""
+
+
+def _m4_channels(db: Database) -> None:
+    """Channels become data. The three built-in channels are inserted with their presets, so an existing install keeps
+    exactly the channels, settings and timelines it had."""
+    import json
+    from .settings import CHANNELS
+    db.script(CHANNELS_SCHEMA)
+    if db.one("SELECT 1 FROM channels"):
+        return
+    now = time.time()
+    for pos, c in enumerate(CHANNELS):
+        preset = {k: v for k, v in c.items() if k != "slug"}
+        db.x("INSERT INTO channels(slug, enabled, archived, legacy, position, preset, created_at, updated_at) "
+             "VALUES(?,?,?,?,?,?,?,?)", (c["slug"], 1, 0, 1 if pos == 0 else 0, pos, json.dumps(preset), now, now))
+
+
+MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -257,12 +286,17 @@ class Database:
     # -- shared -------------------------------------------------------------
     def _migrate(self) -> None:
         have = int(self.meta_get("schema_version", "0") or 0)
+        if 0 < have < SCHEMA_VERSION:
+            self._backup(have)
         for version, fn in MIGRATIONS:
             if version > have:
                 # Migrations are idempotent (IF NOT EXISTS / column checks); the version is recorded last,
                 # so a crash part-way simply re-runs that step on the next start.
                 fn(self)
                 self.meta_set("schema_version", str(version))
+
+    def _backup(self, from_version: int) -> None:
+        """A safety copy before an existing database is upgraded (SQLite only; PostgreSQL has its own tooling)."""
 
     def schema_version(self) -> int:
         return int(self.meta_get("schema_version", "0") or 0)
@@ -339,6 +373,22 @@ class SqliteDB(Database):
         self.script(SCHEMA)
         self.library_version = 0   # bumped on any item change; lets the scheduler cache candidates
         self._migrate()
+
+    def _backup(self, from_version: int) -> None:
+        if self.path == ":memory:":
+            return
+        dest = Path(f"{self.path}.pre-v{SCHEMA_VERSION}")
+        if dest.exists():
+            return
+        try:
+            out = sqlite3.connect(str(dest))
+            try:
+                self.conn.backup(out)       # a consistent copy, even in WAL mode
+            finally:
+                out.close()
+        except (sqlite3.Error, OSError) as e:  # noqa: BLE001 - a failed backup must not stop the upgrade
+            import logging
+            logging.getLogger("db").warning("could not back up the database before upgrading: %s", e)
 
     def q(self, sql: str, args: Iterable[Any] = ()) -> list[sqlite3.Row]:
         return self.conn.execute(sql, tuple(args)).fetchall()

@@ -84,6 +84,14 @@ a{color:var(--acc)}
   </div>
 </section>
 
+<section id="channels">
+  <div class="panel"><h2>Channels</h2>
+    <div class="row"><button class="b p" id="ch-new">New channel</button>
+      <span class="dim small grow">Each channel has its own identity, logo, schedule and audience settings. Select one in the bar above to edit the rest. Switched-off channels are kept but not on air; archived ones are stopped and hidden but nothing is lost.</span></div>
+    <div class="scroll"><table><thead><tr><th></th><th class="n">No.</th><th>Channel</th><th>Slug</th><th>Status</th><th>Now playing</th><th></th></tr></thead><tbody id="ch-rows"></tbody></table></div>
+  </div>
+</section>
+
 <section id="library">
   <div class="panel">
     <div class="row">
@@ -170,6 +178,15 @@ a{color:var(--acc)}
   <label>Repeat new</label><input id="pw-new2" type="password" autocomplete="new-password" required></div>
   <p id="pw-err" style="color:var(--bad);min-height:1.3em"></p>
   <div class="row"><button class="b p" type="submit">Change password</button><button class="b" type="button" id="pw-cancel">Cancel</button></div></form></dialog>
+<dialog id="ch-dlg"><form id="ch-form" method="dialog"><h2 id="ch-title">New channel</h2>
+  <div class="form"><label>Name</label><input id="ch-name" type="text" required maxlength="60">
+  <label>Slug</label><input id="ch-slug" type="text" pattern="[a-z0-9_]{1,24}" maxlength="24" placeholder="made from the name"><div class="hint" id="ch-slug-h">Used in the stream URL. It cannot be changed later.</div>
+  <label>Channel number</label><input id="ch-number" type="number" min="0" max="99999" placeholder="next free">
+  <label id="ch-tvg-l">Guide ID (tvg-id)</label><input id="ch-tvg" type="text">
+  <label>Description</label><input id="ch-desc" type="text" maxlength="200" placeholder="Shown in the guide">
+  <label id="ch-copy-l">Start from</label><select id="ch-copy"><option value="">A blank channel</option></select></div>
+  <p id="ch-err" style="color:var(--bad);min-height:1.3em"></p>
+  <div class="row"><button class="b p" type="submit">Save</button><button class="b" type="button" id="ch-cancel">Cancel</button></div></form></dialog>
 <div id="toast"></div>
 <dialog id="dlg"><h2>Edit item</h2><div class="form" id="dlg-form"></div>
   <div class="row" style="margin-top:16px;justify-content:flex-end"><a id="dlg-link" target="_blank" rel="noopener" class="small">Open source</a><span class="grow"></span><button class="b" id="dlg-cancel">Cancel</button><button class="b p" id="dlg-save">Save</button></div></dialog>
@@ -183,12 +200,12 @@ const dur=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.f
 const clock=t=>new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const ago=t=>{if(!t)return "never";const s=Date.now()/1000-t;return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<172800?Math.round(s/3600)+" h ago":Math.round(s/86400)+" d ago"};
 let META={categories:[],genres:[],channels:[]}, SETTINGS=null, toastT;
-let CH=new URLSearchParams(location.search).get("channel")||localStorage.getItem("channel")||"kerrang";   // /?channel=scuzz deep-links a channel
+let CH=new URLSearchParams(location.search).get("channel")||localStorage.getItem("channel")||"";   // /?channel=scuzz deep-links a channel
 const cq=p=>p+(p.includes("?")?"&":"?")+"channel="+encodeURIComponent(CH);        // address the selected channel
 const chName=slug=>(META.channels.find(c=>c.slug===slug)||{name:slug}).name;
-const logoSrc=slug=>slug==="kerrang"?"/logo.png":`/logo/${slug}.png`;
+const logoSrc=slug=>`/logo/${encodeURIComponent(slug)}.png`;
 const chanText=v=>!v?'<span class="dim">all</span>':v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
-function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="${c.slug}" class="${c.slug===CH?"on":""}">${esc(c.name)}</button>`).join("");$("#hdr-logo").src=logoSrc(CH)}
+function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="${c.slug}" class="${c.slug===CH?"on":""}" style="${c.enabled===false?"opacity:.5":""}">${esc(c.name)}</button>`).join("");$("#hdr-logo").src=logoSrc(CH)}
 async function setChan(slug){if(slug===CH)return;CH=slug;localStorage.setItem("channel",CH);$("#set-forms").innerHTML="";drawChan();try{await loadSettings()}catch(e){}refresh()}
 $("#chan").onclick=e=>{if(e.target.dataset.ch)setChan(e.target.dataset.ch)};
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className=err?"err":"";t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",err?7000:3500)}
@@ -206,7 +223,7 @@ const thumb=i=>i.thumbnail?`<img class="th" loading="lazy" src="${esc(i.thumbnai
 const what=i=>i.title==null?'<span class="dim">(removed item)</span>':`${i.artist?`<b>${esc(i.artist)}</b> &ndash; `:""}${esc(i.title)}`;
 
 /* ---------- tabs ---------- */
-const TABS=[["dashboard","Dashboard"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
+const TABS=[["dashboard","Dashboard"],["channels","Channels"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
 $("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}">${l}</button>`).join("");
 function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));location.hash=id;refresh()}
 $("#nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
@@ -364,8 +381,8 @@ const FORMS=[["channel","Channel",[["name","Channel name"],["id","Channel ID (tv
  ["stream","Stream",[["mode","Mode",["overlay","copy"],"overlay = SD encode with logo; copy = remux only, no logo, near-zero CPU"],["width","Width","number"],["height","Height","number"],["fps","Frame rate","number"],["video_bitrate_k","Video bitrate (kb/s)","number"],["audio_bitrate_k","Audio bitrate (kb/s)","number"],["preset","x264 preset",["ultrafast","superfast","veryfast","faster","fast","medium"],"Faster = less CPU, lower quality"],["encoder","Video encoder",["libx264","h264_vaapi","h264_qsv","h264_nvenc"],"GPU encoders are optional and need device access"],["source_max_height","Max source height","number"],["logo_enabled","Show logo","bool"],["logo_width_pct","Logo width (% of frame)","number"],["logo_margin_x","Logo margin from right (px)","number"],["logo_margin_y","Logo margin from top (px)","number"],["logo_opacity","Logo opacity (0-1)","number"],["caption_enabled","Show artist / title at start of videos","bool"],["caption_start","Caption appears at (s)","number"],["caption_seconds","Caption stays for (s)","number"],["caption_margin_x","Caption margin from left (px)","number"],["caption_margin_y","Caption margin from bottom (px)","number"],["caption_font","Caption font file","text","Path to a .ttf inside the container; empty = built-in"],["idle_timeout","Stop after last viewer (s)","number"],["max_clients","Max simultaneous clients","number"],["stall_timeout","Stall timeout (s)","number"]]],
  ["schedule","Scheduling",[["timezone","Timezone (for blocks)"],["repeat_minutes","Don't repeat a video within (min)","number"],["artist_gap","Artist separation (items)","number"],["interstitial_every","Interstitial after every N videos","number","0 = never"],["interstitial_max_consecutive","Max consecutive interstitials","number"],["interstitial_repeat_minutes","Don't repeat an interstitial within (min)","number"],["lookahead_items","Items planned ahead","number"],["genre_weights","Genre weights","json",'This is what gives the channel its flavour. e.g. {"nu-metal": 1.5, "indie-rock": 0.5}; unlisted = 1, 0 = never on this channel'],["artist_weights","Artist weights","json",'e.g. {"Slipknot": 1.6}; unlisted = 1'],["year_weights","Year weights","json","First matching band wins"],["blocks","Themed blocks","json","days: 0 = Monday ... 6 = Sunday; set enabled to true"]]],
  ["checks","Availability checks",[["enabled","Periodic checks","bool"],["interval_minutes","Run every (min)","number"],["batch_size","Videos per run","number"],["recheck_hours","Re-check each video every (h)","number"],["fail_threshold","Bench after N playback failures","number"],["backoff_minutes","Back-off after rate limit (min)","number"]]]];
-async function loadSettings(){let d;try{d=await api(cq("/api/settings"))}catch(e){CH="kerrang";d=await api(cq("/api/settings"))}
-  SETTINGS=d.settings;META=d.meta;fillSelects();drawChan();
+async function loadSettings(){let d;try{d=await api(cq("/api/settings"))}catch(e){localStorage.removeItem("channel");CH="";d=await api("/api/settings")}
+  CH=d.channel;localStorage.setItem("channel",CH);SETTINGS=d.settings;META=d.meta;fillSelects();drawChan();
   $("#logo-h").textContent="Station logo: "+chName(CH);$("#logo-prev").src=logoSrc(CH)+"?"+Date.now();
   $("#set-forms").innerHTML=FORMS.map(([sec,title,fields])=>`<div class="panel"><h2>${title} <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">&middot; ${META.per_channel_sections.includes(sec)?esc(chName(CH))+" only":"all channels"}</span></h2><div class="form">${fields.map(([k,l,t,h])=>{const v=SETTINGS[sec][k],id=`set-${sec}-${k}`;let inp;
     if(Array.isArray(t))inp=`<select id="${id}">${t.map(o=>`<option ${o===v?"selected":""}>${o}</option>`).join("")}</select>`;
@@ -395,7 +412,49 @@ function fillSelects(){
 }
 
 /* ---------- refresh loop ---------- */
-async function refresh(){try{await loadStatus();const a=active();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+/* ---------- channels ---------- */
+const CHS={rows:[],mode:"new",slug:"",
+  async load(){CHS.rows=(await api("/api/channels")).channels;CHS.draw()},
+  draw(){$("#ch-rows").innerHTML=CHS.rows.map(c=>{const np=c.now_playing;
+    const st=c.archived?'<span class="badge">archived</span>':!c.enabled?'<span class="badge warn">switched off</span>':`<span class="badge ${c.state||""}">${esc(c.state==="idle"?"on schedule":c.state||"")}</span>${c.clients?` <span class="dim small">${c.clients} watching</span>`:""}`;
+    return `<tr class="${c.archived?"off":""}" data-slug="${esc(c.slug)}"><td>${c.archived?"":`<img class="th" src="${logoSrc(c.slug)}" alt="" style="object-fit:contain">`}</td><td class="n">${esc(c.number??"")}</td>
+      <td><b>${esc(c.name)}</b>${c.legacy?' <span class="badge cat" title="The original channel: keeps /stream.ts and /logo.png">original</span>':""}<div class="small dim">${esc(c.description||"")}</div></td>
+      <td class="mono">${esc(c.slug)}</td><td>${st}</td><td class="small">${np?what(np):'<span class="dim">-</span>'}</td>
+      <td style="white-space:nowrap">${c.archived?'<button class="b" data-act="restore">Restore</button> ':`<button class="b" data-act="edit">Edit</button> <button class="b" data-act="dup">Duplicate</button> <button class="b" data-act="toggle">${c.enabled?"Switch off":"Switch on"}</button> <button class="b" data-act="archive">Archive</button> `}${c.legacy?"":'<button class="b d" data-act="delete">Delete</button>'}</td></tr>`}).join("")},
+  open(mode,c){CHS.mode=mode;CHS.slug=c?c.slug:"";
+    $("#ch-title").textContent=mode==="edit"?"Edit "+c.name:mode==="dup"?"Duplicate "+c.name:"New channel";
+    $("#ch-form").reset();$("#ch-err").textContent="";
+    $("#ch-name").value=mode==="edit"?c.name:mode==="dup"?c.name+" copy":"";
+    $("#ch-slug").value="";$("#ch-slug").disabled=mode==="edit";$("#ch-slug").style.display=$("#ch-slug-h").style.display=mode==="edit"?"none":"";$("#ch-slug").previousElementSibling.style.display=mode==="edit"?"none":"";
+    $("#ch-number").value=mode==="edit"?c.number??"":"";
+    $("#ch-tvg").value=mode==="edit"?c.id:"";$("#ch-tvg").style.display=$("#ch-tvg-l").style.display=mode==="edit"?"":"none";
+    $("#ch-desc").value=mode==="edit"?c.description:"";
+    $("#ch-copy").innerHTML='<option value="">A blank channel</option>'+CHS.rows.filter(r=>!r.archived).map(r=>`<option value="${esc(r.slug)}">A copy of ${esc(r.name)}</option>`).join("");
+    $("#ch-copy").style.display=$("#ch-copy-l").style.display=mode==="new"?"":"none";
+    $("#ch-dlg").showModal()},
+  async changed(){await CHS.load();try{await loadSettings()}catch(e){}}};
+$("#ch-new").onclick=()=>CHS.open("new");
+$("#ch-cancel").onclick=()=>$("#ch-dlg").close();
+$("#ch-form").onsubmit=async ev=>{ev.preventDefault();$("#ch-err").textContent="";
+  const num=$("#ch-number").value,body={name:$("#ch-name").value,description:$("#ch-desc").value};if(num!=="")body.number=+num;
+  try{
+    if(CHS.mode==="edit"){body.id=$("#ch-tvg").value;await api("/api/channels/"+CHS.slug,{method:"PATCH",json:body})}
+    else if(CHS.mode==="dup")await api("/api/channels/"+CHS.slug+"/duplicate",{method:"POST",json:{...body,slug:$("#ch-slug").value}});
+    else await api("/api/channels",{method:"POST",json:{...body,slug:$("#ch-slug").value,copy_of:$("#ch-copy").value}});
+    $("#ch-dlg").close();toast("Saved");await CHS.changed()}catch(e){$("#ch-err").textContent=e.message}};
+$("#ch-rows").onclick=async e=>{const b=e.target.closest("button[data-act]");if(!b)return;
+  const slug=b.closest("tr").dataset.slug,c=CHS.rows.find(r=>r.slug===slug),act=b.dataset.act;
+  try{
+    if(act==="edit")return CHS.open("edit",c);
+    if(act==="dup")return CHS.open("dup",c);
+    if(act==="toggle")await api("/api/channels/"+slug,{method:"PATCH",json:{enabled:!c.enabled}});
+    if(act==="archive"){if(!confirm(`Archive ${c.name}? It stops and disappears from the playlist and guide. Its settings, schedule and audience data are kept, and you can restore it.`))return;await api("/api/channels/"+slug+"/archive",{method:"POST"})}
+    if(act==="restore")await api("/api/channels/"+slug+"/restore",{method:"POST"});
+    if(act==="delete"){const t=prompt(`Delete ${c.name} for good? This removes its settings, schedule and audience data (not your tracks). Archive keeps everything.\n\nType the slug "${slug}" to confirm:`);if(t!==slug)return;
+      try{await api("/api/channels/"+slug+"?confirm="+encodeURIComponent(t),{method:"DELETE"})}
+      catch(err){if(/watching/.test(err.message)&&confirm(err.message+"\n\nDisconnect them and delete anyway?"))await api("/api/channels/"+slug+"?force=1&confirm="+encodeURIComponent(t),{method:"DELETE"});else throw err}}
+    await CHS.changed()}catch(err){}};
+async function refresh(){try{await loadStatus();const a=active();if(a==="channels")await CHS.load();if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
 async function authInit(){
   const st=await (await fetch("/api/auth/state",{credentials:"same-origin"})).json();
   if(!st.authenticated){location.replace(st.setup_required?"/setup":"/login");throw new Error("signed out")}

@@ -247,9 +247,10 @@ class ChannelSettings:
     "channel"/"schedule" (defaults <- channel preset <- what the user saved).
     Quacks like Settings, so the scheduler and broadcaster don't care."""
 
-    def __init__(self, base: Settings, preset: dict[str, Any]) -> None:
+    def __init__(self, base: Settings, preset: dict[str, Any], primary: bool | None = None) -> None:
         self.base, self.preset, self.slug = base, preset, preset["slug"]
-        self.primary = self.slug == PRIMARY
+        # the original channel keeps its settings under the plain section names (so existing installs upgrade untouched)
+        self.primary = self.slug == PRIMARY if primary is None else bool(primary)
         self._cache: dict[str, Any] | None = None
         self._gen = -1
 

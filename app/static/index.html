@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Kerrang! TV 00s, Scuzz, P-Rock - Control Room</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -65,6 +66,40 @@ details summary{margin:6px 0}
 .who{display:flex;gap:8px;align-items:center;flex:none;white-space:nowrap}
 #who{max-width:200px;overflow:hidden;text-overflow:ellipsis}.who .b{padding:3px 10px;font-size:12.5px}
 @media(max-width:700px){.np{flex-direction:column;align-items:flex-start}.form{grid-template-columns:1fr}.form .hint{grid-column:1}}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
+@media(max-width:820px){
+  body{font-size:15px;-webkit-text-size-adjust:100%}
+  header{gap:8px 10px;padding:8px 12px;position:sticky;top:0;z-index:20}
+  header img{height:26px;max-width:110px}
+  #chan{flex:1;min-width:0;max-width:none;font-size:15px;padding:8px}
+  header .right{margin-left:0;gap:8px;max-width:none}
+  header .onair{display:none}
+  .who{gap:6px}#who{display:none}.who .b{padding:8px 10px;font-size:13px}
+  nav{order:5;flex:0 0 100%;flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0 -12px;padding:0 12px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  nav::-webkit-scrollbar{display:none}
+  nav button{white-space:nowrap;padding:9px 13px;flex:none}
+  main{padding:12px 10px calc(16px + env(safe-area-inset-bottom))}
+  .panel{padding:12px;margin-bottom:12px}
+  .grid{gap:12px}
+  .tiles{grid-template-columns:repeat(2,1fr);gap:8px}.tile{padding:10px}.tile b{font-size:20px}
+  .np img{width:100%;max-width:360px}.np h3{font-size:19px}
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  th,td{padding:8px 6px}
+  input[type=text],input[type=number],input[type=search],input[type=url],input[type=password],input[type=email],select,textarea{font-size:16px;padding:9px 10px}
+  button.b{padding:9px 14px;min-height:40px}
+  .row{gap:8px}.row .grow{min-width:0;flex:1 1 100%}
+  .row>select,.row>input:not([type=checkbox]):not([type=file]){flex:1 1 140px;min-width:0}
+  .checks label{display:inline-block;margin:4px 14px 4px 0}
+  .urlbox{flex-wrap:wrap}.urlbox code{flex:1 1 100%}
+  .chrow{gap:8px}.chrow img{width:60px}
+  .card .ch-top img{width:64px}
+  .form{gap:4px 0}.form label{margin-top:8px}
+  dialog{min-width:0;width:calc(100vw - 16px);max-width:none;max-height:calc(100dvh - 16px);padding:14px;overflow:auto}
+  #toast{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:none}
+}
+@media(max-width:560px){.who .b#pw-btn{display:none}header img{max-width:90px}}
+@media(hover:none){button.b:hover{border-color:var(--line)}}
 </style>
 </head>
 <body>
@@ -246,7 +281,7 @@ const what=i=>i.title==null?'<span class="dim">(removed item)</span>':`${i.artis
 /* ---------- tabs ---------- */
 const TABS=[["dashboard","Dashboard"],["channels","Channels"],["libraries","Libraries"],["styles","Styles"],["ai","AI curation"],["library","Library"],["add","Add content"],["schedule","Schedule"],["audience","Audience"],["settings","Settings"]];
 $("#nav").innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}"${id==="ai"?' style="display:none"':""}>${l}</button>`).join("");
-function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));location.hash=id;refresh()}
+function show(id){if(!TABS.some(t=>t[0]===id))id="dashboard";$$("section").forEach(s=>s.classList.toggle("on",s.id===id));$$("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));const on=$("nav button.on");if(on&&on.scrollIntoView)on.scrollIntoView({inline:"center",block:"nearest"});location.hash=id;refresh()}
 $("#nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
 const active=()=>($("section.on")||{}).id;
 

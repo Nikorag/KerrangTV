@@ -492,6 +492,18 @@ async def index(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+ICONS = {"/favicon.ico": ("favicon.ico", "image/x-icon"), "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+         "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png")}
+
+
+def _icon(path: str):
+    name, ctype = ICONS[path]
+    async def handler(request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(Path(__file__).parent / "assets" / name,
+                                headers={"Content-Type": ctype, "Cache-Control": "public, max-age=86400"})
+    return handler
+
+
 async def pixel_font(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(FONT, headers={"Cache-Control": "public, max-age=86400"})
 
@@ -534,6 +546,8 @@ def setup_routes(app: web.Application) -> None:
     r.add_post("/api/logo", api_logo_upload)
     r.add_delete("/api/logo", api_logo_reset)
     r.add_get("/api/export", api_export)
+    for icon in ICONS:
+        r.add_get(icon, _icon(icon))
     r.add_static("/static/", STATIC)
     r.add_static("/p/", PUBLIC)
     r.add_get("/p/PressStart2P.ttf", pixel_font)

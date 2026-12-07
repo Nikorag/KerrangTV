@@ -194,3 +194,12 @@ async def test_logo_upload_and_reset(client, tmp_path):
     assert custom.is_file()                                    # a bad upload does not destroy the current logo
     await client.delete("/api/logo")
     assert not custom.exists() and client.app["broadcaster"].logo_path.name == "logo.png"
+
+
+async def test_favicon_and_touch_icon_are_served_without_signing_in(client):
+    for path, ctype in (("/favicon.ico", "image/x-icon"), ("/favicon.svg", "image/svg+xml"), ("/apple-touch-icon.png", "image/png")):
+        r = await client.get(path)
+        assert r.status == 200 and r.headers["Content-Type"].startswith(ctype) and len(await r.read()) > 100, path
+    from app.web import PUBLIC, STATIC
+    for page in (STATIC / "index.html", PUBLIC / "login.html", PUBLIC / "phone.html", PUBLIC / "vote.html"):
+        assert 'href="/favicon.svg"' in page.read_text(), page.name       # every page the browser can open has an icon

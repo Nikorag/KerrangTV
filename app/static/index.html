@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kerrang! TV 00s, Scuzz, P-Rock - Control Room</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 :root{--bg:#111214;--panel:#1b1d21;--panel2:#24272c;--line:#33373e;--text:#e8e8e6;--dim:#9aa0a8;--acc:#ffd400;--ok:#4cc38a;--bad:#ff6369;--warn:#f5a623}
 *{box-sizing:border-box}
@@ -130,6 +133,8 @@ details summary{margin:6px 0}
 </section>
 
 <section id="add">
+  <div class="panel"><div class="row"><b>Add to library</b><select id="a-lib" title="Music videos added below (and found by search) go into this library"></select>
+    <span class="dim small grow">Applies to music videos added, imported or searched on this tab. Idents, bumpers and promos are not part of a library.</span></div></div>
   <div class="panel" id="job" style="display:none"><h2>Import progress</h2><div id="job-body"></div></div>
   <div class="grid g2">
     <div class="panel"><h2>Add a YouTube video</h2>
@@ -371,17 +376,17 @@ async function watchJob(job,showPanel=true){
   else toast(`Import finished: ${job.added} added, ${job.duplicates} duplicates, ${job.errors.length} errors`,job.errors.length>0&&!job.added);
 }
 const busy=async(btn,fn)=>{btn.disabled=true;try{await fn()}catch(e){}finally{btn.disabled=false}};
-$("#a-go").onclick=e=>busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:$("#a-url").value,category:$("#a-cat").value,genre:$("#a-genre").value}});
+$("#a-go").onclick=e=>busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:$("#a-url").value,category:$("#a-cat").value,genre:$("#a-genre").value,library:addLib()}});
   toast(d.result==="duplicate"?"Already in the library":`Added: ${d.item.artist} - ${d.item.title}`+(d.item.status!=="ok"?` (status: ${d.item.status})`:""));if(d.result==="added")$("#a-url").value=""});
-$("#p-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/playlist",{method:"POST",json:{url:$("#p-url").value,category:$("#p-cat").value,genre:$("#p-genre").value}})).job));
-$("#l-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/urls",{method:"POST",json:{text:$("#l-text").value,category:$("#l-cat").value,genre:$("#l-genre").value}})).job));
+$("#p-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/playlist",{method:"POST",json:{url:$("#p-url").value,category:$("#p-cat").value,genre:$("#p-genre").value,library:addLib()}})).job));
+$("#l-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/urls",{method:"POST",json:{text:$("#l-text").value,category:$("#l-cat").value,genre:$("#l-genre").value,library:addLib()}})).job));
 $("#m-file").onchange=async e=>{const f=e.target.files[0];if(f)$("#m-text").value=await f.text()};
-$("#m-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/manifest",{method:"POST",json:{text:$("#m-text").value}})).job));
+$("#m-go").onclick=e=>busy(e.target,async()=>watchJob((await api("/api/import/manifest",{method:"POST",json:{text:$("#m-text").value,library:addLib()}})).job));
 $("#lo-go").onclick=e=>busy(e.target,async()=>{const r=(await api("/api/import/local",{method:"POST",json:{category:$("#lo-cat").value}})).result;toast(`Local scan: ${r.added} added, ${r.duplicates} already known, ${r.unreadable} unreadable`)});
 $("#s-go").onclick=e=>busy(e.target,async()=>{const d=await api("/api/search?q="+encodeURIComponent($("#s-q").value));
   $("#s-res").innerHTML=d.results.length?d.results.map(r=>`<tr><td>${thumb(r)}</td><td>${esc(r.raw_title)}<div class="small dim">${esc(r.channel)} &middot; ${dur(r.duration)}</div></td><td>${r.in_library?'<span class="badge ok">in library</span>':`<button class="b sadd" data-id="${esc(r.video_id)}">Add</button>`}</td></tr>`).join(""):'<tr><td class="dim">No results</td></tr>'});
 $("#s-q").onkeydown=e=>{if(e.key==="Enter")$("#s-go").click()};
-$("#s-res").onclick=e=>{if(e.target.classList.contains("sadd"))busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:e.target.dataset.id,category:$("#s-cat").value}});e.target.outerHTML='<span class="badge ok">added</span>';toast(`Added: ${d.item.artist} - ${d.item.title}`)})};
+$("#s-res").onclick=e=>{if(e.target.classList.contains("sadd"))busy(e.target,async()=>{const d=await api("/api/items",{method:"POST",json:{url:e.target.dataset.id,category:$("#s-cat").value,library:addLib()}});e.target.outerHTML='<span class="badge ok">added</span>';toast(`Added: ${d.item.artist} - ${d.item.title}`)})};
 
 /* ---------- schedule ---------- */
 async function loadSchedule(){const d=await api(cq("/api/schedule"));
@@ -487,7 +492,12 @@ $("#ch-rows").onclick=async e=>{const b=e.target.closest("button[data-act]");if(
       try{await api("/api/channels/"+slug+"?confirm="+encodeURIComponent(t),{method:"DELETE"})}
       catch(err){if(/watching/.test(err.message)&&confirm(err.message+"\n\nDisconnect them and delete anyway?"))await api("/api/channels/"+slug+"?force=1&confirm="+encodeURIComponent(t),{method:"DELETE"});else throw err}}
     await CHS.changed()}catch(err){}};
-async function refresh(){try{await loadStatus();const a=active();if(a==="channels")await CHS.load();if(["libraries","styles","ai"].includes(a))await MGR.load(a);if(a==="library")await loadLib();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+async function refresh(){try{await loadStatus();const a=active();if(a==="channels")await CHS.load();if(["libraries","styles","ai"].includes(a))await MGR.load(a);if(a==="library")await loadLib();if(a==="add")await loadAddLibs();if(a==="schedule")await loadSchedule();if(a==="audience")await AUD.load(true);if(a==="settings"&&!$("#set-forms").children.length)await loadSettings()}catch(e){}}
+async function loadAddLibs(){
+  const sel=$("#a-lib"),keep=sel.value,L=(await api("/api/libraries")).libraries;
+  sel.innerHTML=L.map(l=>`<option value="${l.id}">${esc(l.name)}${l.default?" (default)":""}</option>`).join("");
+  sel.value=L.some(l=>String(l.id)===keep)?keep:String((L.find(l=>l.default)||L[0]||{}).id||"")}
+const addLib=()=>$("#a-lib").value||undefined;
 async function authInit(){
   const st=await (await fetch("/api/auth/state",{credentials:"same-origin"})).json();
   if(!st.authenticated){location.replace(st.setup_required?"/setup":"/login");throw new Error("signed out")}

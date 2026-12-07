@@ -13,13 +13,12 @@
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{display:flex;align-items:center;gap:20px;padding:10px 20px;background:#000;border-bottom:3px solid var(--acc);flex-wrap:wrap}
 header img{height:30px;max-width:150px;object-fit:contain}
-#chan{display:flex;gap:2px;background:var(--panel2);border-radius:5px;padding:2px}
-#chan button{background:none;border:0;color:var(--dim);padding:5px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;border-radius:4px;white-space:nowrap}
-#chan button.on{background:var(--text);color:#000}
+#chan{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;max-width:220px}
 .chrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}.chrow:last-child{border-bottom:0}
 .chrow img{height:26px;width:90px;object-fit:contain;flex:none}.chrow .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chrow.on b.nm{color:var(--acc)}.checks label{margin-right:14px;color:var(--text);white-space:nowrap}
-header .onair{margin-left:auto;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50vw}
+header .right{margin-left:auto;display:flex;align-items:center;gap:16px;flex:none;max-width:100%}
+header .onair{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:min(300px,28vw);text-align:right}
 nav{display:flex;gap:2px;flex-wrap:wrap}
 nav button{background:none;border:0;color:var(--dim);padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:4px}
 nav button.on{color:#000;background:var(--acc)}
@@ -63,17 +62,18 @@ a{color:var(--acc)}
 .card.off{opacity:.55}.card .ch-top{display:flex;gap:10px;align-items:center}.card .ch-top img{height:34px;width:90px;object-fit:contain;flex:none}
 .card .warn-line{color:var(--warn);font-size:12.5px}
 details summary{margin:6px 0}
-.who{display:flex;gap:8px;align-items:center}.who .b{padding:3px 10px;font-size:12.5px}
+.who{display:flex;gap:8px;align-items:center;flex:none;white-space:nowrap}
+#who{max-width:200px;overflow:hidden;text-overflow:ellipsis}.who .b{padding:3px 10px;font-size:12.5px}
 @media(max-width:700px){.np{flex-direction:column;align-items:flex-start}.form{grid-template-columns:1fr}.form .hint{grid-column:1}}
 </style>
 </head>
 <body>
 <header>
   <img id="hdr-logo" src="/logo.png" alt="">
-  <div id="chan" title="Channel shown on the Dashboard, Schedule and Settings tabs"></div>
+  <select id="chan" title="Channel shown on the Dashboard, Schedule and Settings tabs" aria-label="Channel"></select>
   <nav id="nav"></nav>
-  <div class="onair" id="onair"></div>
-  <div class="who"><span id="who" class="dim small"></span> <button class="b" id="pw-btn" title="Change your password">Password</button> <button class="b" id="logout">Sign out</button></div>
+  <div class="right"><div class="onair" id="onair"></div>
+  <div class="who"><span id="who" class="dim small"></span> <button class="b" id="pw-btn" title="Change your password">Password</button> <button class="b" id="logout">Sign out</button></div></div>
 </header>
 <main>
 
@@ -226,9 +226,9 @@ const cq=p=>p+(p.includes("?")?"&":"?")+"channel="+encodeURIComponent(CH);      
 const chName=slug=>(META.channels.find(c=>c.slug===slug)||{name:slug}).name;
 const logoSrc=slug=>`/logo/${encodeURIComponent(slug)}.png`;
 const chanText=(v,cat)=>!v?`<span class="dim">${["ident","bumper","interstitial","promo"].includes(cat)?"none":"all"}</span>`:v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
-function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<button data-ch="${c.slug}" class="${c.slug===CH?"on":""}" style="${c.enabled===false?"opacity:.5":""}">${esc(c.name)}</button>`).join("");$("#hdr-logo").src=logoSrc(CH)}
+function drawChan(){$("#chan").innerHTML=META.channels.map(c=>`<option value="${c.slug}"${c.slug===CH?" selected":""}>${esc(c.name)}${c.enabled===false?" (off)":""}</option>`).join("");$("#hdr-logo").src=logoSrc(CH)}
 async function setChan(slug){if(slug===CH)return;CH=slug;localStorage.setItem("channel",CH);$("#set-forms").innerHTML="";drawChan();try{await loadSettings()}catch(e){}refresh()}
-$("#chan").onclick=e=>{if(e.target.dataset.ch)setChan(e.target.dataset.ch)};
+$("#chan").onchange=e=>setChan(e.target.value);
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className=err?"err":"";t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",err?7000:3500)}
 let CSRF="",ME="";
 async function api(path,opt={}){

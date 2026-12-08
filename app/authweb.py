@@ -15,7 +15,7 @@ log = logging.getLogger("auth")
 PUBLIC_DIR = Path(__file__).parent / "public"
 
 # Reachable without a session. Everything else - the control room, /api/*, /static/ - needs one.
-OPEN_PATHS = {"/playlist.m3u", "/radio.m3u", "/radio.aac", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png",
+OPEN_PATHS = {"/mcp", "/playlist.m3u", "/radio.m3u", "/radio.aac", "/epg.xml", "/stream.ts", "/stream", "/healthz", "/logo.png",
               "/login", "/setup", "/auth/oidc/login", "/auth/oidc/callback", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png"}
 # Players cannot log in (streams, logos); /api/v1/public, /i/, /v/ and /p/ are the audience's.
 OPEN_PREFIXES = ("/stream/", "/radio/", "/logo/", "/api/v1/public/", "/i/", "/v/", "/p/")

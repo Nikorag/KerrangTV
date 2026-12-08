@@ -32,6 +32,7 @@ from .curationapi import setup_curation_routes
 from .channelsapi import setup_channel_routes
 from .libraryapi import setup_library_routes
 from .styles import Styles
+from .mcp import setup_mcp_routes
 from .stylesapi import setup_style_routes
 from .web import error_middleware, setup_routes
 from .youtube import YouTube
@@ -244,6 +245,7 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     setup_style_routes(app)
     setup_asset_routes(app)
     setup_curation_routes(app)
+    setup_mcp_routes(app)
     app.on_startup.append(_startup)
     app.on_cleanup.append(_cleanup)
     return app

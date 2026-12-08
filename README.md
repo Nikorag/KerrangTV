@@ -74,6 +74,7 @@ It runs entirely on your own hardware. There is no account and no API key. Video
 - **Separate music libraries.** A channel plays only from the libraries assigned to it. Tracks are shared, so one video can sit in several libraries, and deleting a library or a channel never deletes tracks. Existing installs get one "Main library" shared by every channel. See [docs/LIBRARIES.md](docs/LIBRARIES.md).
 - **Programming styles.** Scheduling rules (weights, dayparts, blocks, exclusions) live in reusable styles that channels follow, with per-channel overrides. See [docs/STYLES.md](docs/STYLES.md).
 - **Optional AI-assisted curation.** With an OpenAI key set, describe the music you want and review matched YouTube videos before anything is imported. Without a key the tab is hidden and nothing changes. See [docs/AI_CURATION.md](docs/AI_CURATION.md).
+- **Optional MCP endpoint.** Set `MCP_TOKEN` and a local agent can create libraries and run the same curation ("a library of UK pop 1995 to 2010") over MCP. Off by default. See [docs/MCP.md](docs/MCP.md).
 - **Flavour by weighting.** A channel's character comes from its style: genre, artist, decade and track weights. Turn metal up on Scuzz, turn it off on P-Rock.
 - **983 items out of the box.** 970 music videos (2000 to 2009 focus) plus period idents, continuity and promos. Add more at any time: single URL, playlist, URL list, YouTube search, CSV or JSON manifest, or your own local files.
 - **Station logo and now-playing caption.** Logo top-right with configurable size, position and opacity. Artist and title bottom-left, shown at the start of each music video, near the end, or both, each switched on separately with its own timing.
@@ -182,6 +183,7 @@ Set these in the `environment:` section of your Compose file. If you use the Com
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / *(empty)* | Create the first administrator on first start. Leave `ADMIN_PASSWORD` empty to use the one-time token in the logs at `/setup` instead. The playlist, guide and streams are never password protected, because players cannot log in |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ALLOWED_EMAILS` / `_DOMAINS` / `_SUBJECTS` / `_GROUPS`, `OIDC_ONLY` | *(empty)* | Optional single sign-on for the control room. Off unless an issuer, client and at least one allow rule are set. See [docs/OIDC.md](docs/OIDC.md) |
 | `OPENAI_API_KEY` (or `_FILE`), `OPENAI_MODEL`, `OPENAI_BASE_URL`, `OPENAI_TIMEOUT` | *(empty)*, *(empty)*, OpenAI, `60` | Optional AI-assisted curation, off unless a key and a model are set. See [docs/AI_CURATION.md](docs/AI_CURATION.md) |
+| `MCP_TOKEN` (or `_FILE`) | *(empty)* | Bearer token for the `/mcp` endpoint; the endpoint is off while empty. See [docs/MCP.md](docs/MCP.md) |
 | `AUDIENCE_PUBLIC_URL` | *(empty)* | Public https address put into the on-screen QR codes. Must be reachable from viewers' phones |
 | `SECRET_KEY` | *(generated)* | Key for hashing viewer identifiers. Generated once and kept in the database when empty |
 | `TRUST_PROXY` / `COOKIE_SECURE` | `auto` / `auto` | Behind a reverse proxy or Cloudflare Tunnel, see [docs/AUDIENCE.md](docs/AUDIENCE.md#reverse-proxy-and-cloudflare-tunnel) |
@@ -365,6 +367,7 @@ The suite covers scheduling rules over a 240-item library, the three channels an
 - [docs/AUDIENCE.md](docs/AUDIENCE.md): the login, voting, text-in, requests, QR codes, moderation, privacy and the audience API
 - [docs/CHANNELS.md](docs/CHANNELS.md): adding, copying, switching off, archiving and deleting channels
 - [docs/AI_CURATION.md](docs/AI_CURATION.md): optional AI-assisted curation: suggestions matched to real YouTube videos and approved by you
+- [docs/MCP.md](docs/MCP.md): optional MCP endpoint so a local agent can build and curate libraries
 - [docs/STYLES.md](docs/STYLES.md): reusable programming styles, per-channel overrides, dayparts and exclusions
 - [docs/LIBRARIES.md](docs/LIBRARIES.md): separate music libraries, assigning them to channels, sharing tracks, import and export
 - [docs/OIDC.md](docs/OIDC.md): single sign-on with OpenID Connect

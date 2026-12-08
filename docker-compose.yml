@@ -49,6 +49,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MCP_TOKEN: ${MCP_TOKEN:-}
       # Signs viewer identifiers; generated once and kept in the database when empty.
       SECRET_KEY: ${SECRET_KEY:-}
       # Behind a reverse proxy / Cloudflare Tunnel: true trusts X-Forwarded-For.

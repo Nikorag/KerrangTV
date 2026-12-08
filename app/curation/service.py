@@ -22,7 +22,7 @@ from ..config import Config
 from ..db import Database
 from ..youtube import YouTube, YouTubeError, thumb_url, watch_url
 from .openai_provider import OpenAIProvider
-from .provider import CurationProvider, ProviderError, Usage
+from .provider import CurationProvider, ProviderError, Suggestion, Usage, parse_suggestions
 from .verify import GOOD, rank, score
 
 log = logging.getLogger("kerrang.curation")
@@ -38,6 +38,25 @@ class CurationError(ValueError):
     def __init__(self, message: str, status: int = 400) -> None:
         super().__init__(message)
         self.status = status
+
+
+class _NamedProvider(CurationProvider):
+    """The 'provider' of a job whose track names were supplied by an agent (over MCP): no model is involved. It hands out
+    the supplied names that have no candidate yet, so a resumed job carries on where it stopped."""
+    name = "agent"
+
+    def __init__(self, names: Callable[[], list[dict[str, Any]]], done: Callable[[], set[str]]) -> None:
+        self.names, self.done = names, done
+
+    async def plan(self, prompt: str, controls: dict[str, Any]) -> tuple[dict[str, Any], Usage]:
+        return {"summary": "track names supplied by an agent"}, Usage()
+
+    async def suggest(self, plan: dict[str, Any], exclude: list[str], count: int,
+                      controls: dict[str, Any]) -> tuple[list[Suggestion], Usage]:
+        done = self.done()
+        todo = [Suggestion(n["artist"], n["title"], n.get("year"), n.get("genre", "")) for n in self.names()
+                if track_key(n["artist"], n["title"]) not in done]
+        return todo[:count], Usage()
 
 
 class _YouTubeBusy(Exception):
@@ -172,6 +191,64 @@ class Curation:
         self._start(jid)
         return self.job(jid)
 
+    # -- tracks named by an agent (no language model) -------------------------
+    def _named(self, jid: int) -> CurationProvider:
+        return _NamedProvider(lambda: _loads(self._row(jid)["params"], {}).get("names", []), lambda: self._job_keys(jid))
+
+    @staticmethod
+    def _names(tracks: Any) -> list[dict[str, Any]]:
+        """Artist/title/year/genre from an agent's list, cleaned the way a model's answer is. Anything else is dropped."""
+        if not isinstance(tracks, list) or not tracks:
+            raise CurationError("tracks must be a non-empty list of {artist, title, year?, genre?}")
+        out, seen = [], set()
+        for s in parse_suggestions(tracks):
+            k = track_key(s.artist, s.title)
+            if k and k not in seen:
+                seen.add(k)
+                out.append({"artist": s.artist, "title": s.title, "year": s.year, "genre": s.genre})
+        if not out:
+            raise CurationError("none of the tracks had both an artist and a title")
+        return out
+
+    def create_from_names(self, tracks: Any, library: Any = None, controls: Any = None, description: str = "") -> dict[str, Any]:
+        """A job for tracks the caller names. They are found on YouTube, scored and reviewed exactly like a model's
+        suggestions, but no provider key or model is needed."""
+        names = self._names(tracks)
+        if len(names) > MAX_TARGET:
+            raise CurationError(f"give at most {MAX_TARGET} tracks per job")
+        lid = None
+        if library not in (None, ""):
+            lid = resolve_library(self.db, library)
+            if lid is None:
+                raise CurationError(f"no such library: {library}", 404)
+        params = self._controls(controls)
+        params["names"] = names
+        desc = " ".join((description or "").split())[:MAX_PROMPT] or "Tracks named by an agent"
+        now = time.time()
+        cur = self.db.x("INSERT INTO ai_jobs(kind, prompt, params, status, target, library_id, created_at, updated_at) "
+                        "VALUES(?,?,?,?,?,?,?,?)", ("agent", desc, json.dumps(params), "queued", len(names), lid, now, now))
+        jid = int(cur.lastrowid)
+        self._start(jid)
+        return self.job(jid)
+
+    def add_names(self, jid: Any, tracks: Any) -> dict[str, Any]:
+        """More tracks for an agent's job that is not running. Names it already has are ignored."""
+        j = self._row(jid)
+        if j["kind"] != "agent":
+            raise CurationError("only a job made from named tracks can be given more names", 409)
+        if j["id"] in self.tasks:
+            raise CurationError("the job is still running: wait for it to finish, then add more", 409)
+        params = _loads(j["params"], {})
+        have = {track_key(n["artist"], n["title"]) for n in params.get("names", [])}
+        fresh = [n for n in self._names(tracks) if track_key(n["artist"], n["title"]) not in have]
+        if not fresh:
+            raise CurationError("the job already has all of those tracks", 409)
+        if len(params.get("names", [])) + len(fresh) > MAX_TARGET:
+            raise CurationError(f"a job holds at most {MAX_TARGET} tracks: start another", 409)
+        params["names"] = [*params.get("names", []), *fresh]
+        self._set(j["id"], params=json.dumps(params), target=j["target"] + len(fresh))
+        return self.resume(j["id"])
+
     def _start(self, jid: int) -> None:
         t = asyncio.create_task(self._run(jid), name=f"curation-{jid}")
         self.tasks[jid] = t
@@ -196,8 +273,9 @@ class Curation:
         return self.job(j["id"])
 
     def resume(self, jid: Any, target: Any = None) -> dict[str, Any]:
-        self._require()
         j = self._row(jid)
+        if j["kind"] != "agent":
+            self._require()
         if j["status"] in OPEN and j["id"] in self.tasks:
             raise CurationError("the job is already running", 409)
         new_target = j["target"]
@@ -285,7 +363,7 @@ class Curation:
     async def _execute(self, jid: int) -> None:
         job = self._row(jid)
         controls = _loads(job["params"], {})
-        provider = self._provider()
+        provider = self._named(jid) if job["kind"] == "agent" else self._provider()
         usage = Usage(**{k: int(v) for k, v in _loads(job["usage"], {}).items() if k in Usage.__dataclass_fields__})
         plan = _loads(job["plan"], {})
         if not plan:
@@ -306,6 +384,8 @@ class Curation:
             want = min(self.batch_size, max(5, (target - found) * 2))     # ask for more than are needed: some will not match
             suggestions, u = await provider.suggest(plan, self._exclude(jid, job["library_id"]), want, controls)
             usage.add(u)
+            if job["kind"] == "agent" and not suggestions:        # every named track has been tried
+                return self._finish(jid, "completed", f"{self._found(jid)} of {len(_loads(self._row(jid)['params'], {}).get('names', []))} named tracks matched")
             ran += 1
             batch = self._row(jid)["batches"] + 1
             known, mine = self._catalogue_keys(), self._job_keys(jid)
@@ -348,7 +428,7 @@ class Curation:
             # a batch the job was cancelled out of before it used anything is not counted: resuming asks again
             self._set(jid, found=self._found(jid), batches=batch if touched else batch - 1, usage=json.dumps(usage.as_dict()))
             stale = 0 if new_valid else stale + 1
-            if stale >= 2 and self._found(jid) < target and not self._cancelled(jid):
+            if job["kind"] != "agent" and stale >= 2 and self._found(jid) < target and not self._cancelled(jid):
                 return self._finish(jid, "completed",
                                     f"the provider ran out of new tracks: {self._found(jid)} of {target} found")
 

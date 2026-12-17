@@ -1,6 +1,7 @@
 """M3U playlist and XMLTV guide generation."""
 from __future__ import annotations
 
+import json
 import time
 from urllib.parse import quote
 from datetime import datetime, UTC
@@ -69,12 +70,34 @@ def xmltv_time(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y%m%d%H%M%S +0000")
 
 
-def xmltv(channels, base_url: str, now: float | None = None) -> str:
-    """Back-to-back fixed-length programmes aligned to the clock, per channel.
+def programme_entry(row: dict) -> dict:
+    """A planned Jellyfin programme (a `Scheduler.guide` row) as guide fields: an episode is the series with the
+    episode's name as its sub-title and an S01E02 number; a film is just its title."""
+    name = str(row.get("title") or "").strip() or "Programme"
+    series = str(row.get("series") or "").strip()
+    is_ep = row.get("kind") == "Episode" and bool(series)
+    try:
+        genres = [str(g) for g in json.loads(row.get("genres") or "[]")]
+    except ValueError:
+        genres = []
+    season, episode = row.get("season"), row.get("episode")
+    num = ""
+    if is_ep and isinstance(episode, int):
+        num = f"S{season:02d}E{episode:02d}" if isinstance(season, int) else f"E{episode:02d}"
+    return {"start": row["start"], "stop": row["start"] + row["duration"], "title": series if is_ep else name,
+            "sub_title": name if is_ep else "", "desc": str(row.get("overview") or ""), "categories": genres[:3] or
+            ["Series" if is_ep else "Movie"], "episode": num, "season": season if isinstance(season, int) else None,
+            "episode_no": episode if isinstance(episode, int) else None, "year": row.get("year")}
+
+
+def xmltv(channels, base_url: str, now: float | None = None, programmes: dict[str, list[dict]] | None = None) -> str:
+    """Back-to-back fixed-length programmes aligned to the clock, per channel. A channel in `programmes` (channel id ->
+    `programme_entry` dicts) has its real programmes listed instead: what is actually planned, title by title.
 
     Times are emitted in UTC with an explicit +0000 offset, which is unambiguous
     for any XMLTV consumer and immune to server timezone / DST changes."""
     now = time.time() if now is None else now
+    programmes = programmes or {}
     channels = _list(channels)
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -90,6 +113,26 @@ def xmltv(channels, base_url: str, now: float | None = None) -> str:
             "  </channel>",
         ]
     for channel in channels:
+        if str(channel["id"]) in programmes:
+            lang = quoteattr(str(channel.get("language") or "en"))
+            cid = quoteattr(str(channel["id"]))
+            for p in programmes[str(channel["id"])]:
+                out.append(f'  <programme start="{xmltv_time(p["start"])}" stop="{xmltv_time(p["stop"])}" channel={cid}>')
+                out.append(f"    <title lang={lang}>{escape(p['title'])}</title>")
+                if p["sub_title"]:
+                    out.append(f"    <sub-title lang={lang}>{escape(p['sub_title'])}</sub-title>")
+                if p["desc"]:
+                    out.append(f"    <desc lang={lang}>{escape(p['desc'])}</desc>")
+                for cat in p["categories"]:
+                    out.append(f"    <category lang={lang}>{escape(cat)}</category>")
+                if p.get("year"):
+                    out.append(f"    <date>{int(p['year'])}</date>")
+                if p["episode"]:
+                    out.append(f'    <episode-num system="onscreen">{p["episode"]}</episode-num>')
+                    if p["episode_no"]:
+                        out.append(f'    <episode-num system="xmltv_ns">{max(0, (p["season"] or 1) - 1)}.{p["episode_no"] - 1}.</episode-num>')
+                out.append("  </programme>")
+            continue
         block = max(5, int(channel.get("epg_block_minutes") or 60)) * 60
         hours = max(24, int(channel.get("epg_hours") or 48))
         start = int(now // block) * block - block          # include the previous block

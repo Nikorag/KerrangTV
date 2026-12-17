@@ -191,6 +191,8 @@ class Audience:
         now = self.clock() if now is None else now
         ch = self.channel(slug)
         cfg = self.icfg(slug)
+        if getattr(ch, "kind", "music") != "music":
+            raise AudienceError("this channel has no audience participation (it plays programmes from Jellyfin)", 409, "no_audience")
         if self.active_poll(slug):
             raise AudienceError("this channel already has an active poll", 409, "poll_active")
         n = int(cfg["vote_choices"])

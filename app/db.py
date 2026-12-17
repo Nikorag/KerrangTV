@@ -418,8 +418,33 @@ def _m8_ai(db: Database) -> None:
     db.script(AI_SCHEMA)
 
 
+JELLYFIN_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jellyfin_meta (          -- what the guide shows about an item that came from Jellyfin
+    item_id  INTEGER PRIMARY KEY,
+    jf_id    TEXT NOT NULL,                         -- the Jellyfin item id (also items.location)
+    kind     TEXT NOT NULL DEFAULT '',              -- Movie | Episode | Video
+    series   TEXT NOT NULL DEFAULT '',
+    season   INTEGER,
+    episode  INTEGER,
+    overview TEXT NOT NULL DEFAULT '',
+    genres   TEXT NOT NULL DEFAULT '[]',            -- JSON list
+    tags     TEXT NOT NULL DEFAULT '[]'             -- JSON list
+);
+"""
+
+
+def _m9_jellyfin(db: Database) -> None:
+    """Channels get a kind (music or jellyfin) and a source (for a Jellyfin channel: which tags it plays)."""
+    db.script(JELLYFIN_SCHEMA)
+    cols = db.columns("channels")
+    if "kind" not in cols:
+        db.x("ALTER TABLE channels ADD COLUMN kind TEXT NOT NULL DEFAULT 'music'")
+    if "source" not in cols:
+        db.x("ALTER TABLE channels ADD COLUMN source TEXT NOT NULL DEFAULT '{}'")
+
+
 MIGRATIONS = [(1, _m1_item_channels), (2, _m2_audience), (3, _m3_stills), (4, _m4_channels), (5, _m5_libraries),
-              (6, _m6_styles), (7, _m7_assets), (8, _m8_ai)]
+              (6, _m6_styles), (7, _m7_assets), (8, _m8_ai), (9, _m9_jellyfin)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 try:                                    # a UNIQUE / constraint violation, from whichever backend is in use
@@ -543,7 +568,7 @@ class Database:
         row = self.one("SELECT category, channels, source FROM items WHERE id=?", (item_id,))
         self.x("DELETE FROM channel_assets WHERE item_id=?", (item_id,))
         if row and row["category"] in INTERSTITIALS and row["source"] != "system":
-            every = [r["slug"] for r in self.q("SELECT slug FROM channels")]
+            every = [r["slug"] for r in self.q("SELECT slug FROM channels WHERE kind<>'jellyfin'")]   # none on Jellyfin channels
             named = [c for c in (row["channels"] or "").split(",") if c]
             for slug in [c for c in (named or every) if c in every]:
                 self.x("INSERT INTO channel_assets(channel, item_id, role) VALUES(?,?,?) ON CONFLICT DO NOTHING",

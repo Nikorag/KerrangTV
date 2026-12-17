@@ -62,6 +62,8 @@ class Config:
     openai_model: str = ""         # the model to ask (no default: name the one you have access to; editable in the UI)
     openai_base_url: str = "https://api.openai.com/v1"   # or any OpenAI-compatible server
     openai_timeout: float = 60.0   # seconds per request to the provider
+    jellyfin_url: str = ""         # http://jellyfin:8096 ; with the key below it switches on Jellyfin channels
+    jellyfin_api_key: str = ""     # an API key made in Jellyfin: Dashboard -> API Keys
     mcp_token: str = ""           # bearer token for the /mcp endpoint (agents); empty = the endpoint is off
     api_key: str = ""             # required as ?apikey= on the playlist, guide and streams; empty = generated on first run
     admin_user: str = ""
@@ -124,6 +126,8 @@ class Config:
             openai_base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
             or "https://api.openai.com/v1",
             openai_timeout=float(os.environ.get("OPENAI_TIMEOUT", "60")),
+            jellyfin_url=os.environ.get("JELLYFIN_URL", "").strip().rstrip("/"),
+            jellyfin_api_key=_secret("JELLYFIN_API_KEY").strip(),
             mcp_token=_secret("MCP_TOKEN").strip(),
             api_key=os.environ.get("API_KEY", "").strip(),
             admin_user=os.environ.get("ADMIN_USER", ""),

@@ -235,6 +235,13 @@ details summary{margin:6px 0}
   <label>Channel number</label><input id="ch-number" type="number" min="0" max="99999" placeholder="next free">
   <label id="ch-tvg-l">Guide ID (tvg-id)</label><input id="ch-tvg" type="text">
   <label>Description</label><input id="ch-desc" type="text" maxlength="200" placeholder="Shown in the guide">
+  <label id="ch-kind-l">Plays</label><select id="ch-kind"><option value="music">Music videos</option><option value="jellyfin" id="ch-kind-jf">Films and shows from Jellyfin, by tag</option></select>
+  <div id="ch-jf" style="display:none"><label>Jellyfin tags</label><div><div class="checks" id="ch-jf-tags"></div>
+    <input id="ch-jf-extra" type="text" placeholder="other tags, comma separated" style="margin-top:6px"></div>
+    <label>Match</label><select id="ch-jf-mode"><option value="any">Any of the tags</option><option value="all">All of the tags</option></select>
+    <label>Include</label><div class="checks"><label><input type="checkbox" class="ch-jf-type" value="Movie" checked> Films</label> <label><input type="checkbox" class="ch-jf-type" value="Episode" checked> Episodes (a tagged series brings all its episodes)</label> <label><input type="checkbox" class="ch-jf-type" value="Video" checked> Other videos</label></div>
+    <label></label><div><button class="b" type="button" id="ch-jf-prev">Preview</button> <span class="small dim" id="ch-jf-out"></span>
+      <div class="hint">No idents, adverts or audience features on these channels. The guide is planned 48 hours ahead and the channel logo is on the picture. Jellyfin is checked again every half hour.</div></div></div>
   <label id="ch-copy-l">Start from</label><select id="ch-copy"><option value="">A blank channel</option></select>
   <label id="ch-lib-l">Plays from</label><div class="checks" id="ch-libs"></div><div class="hint" id="ch-lib-h">Libraries this channel schedules from. A copy shares the original\u2019s unless you change this.</div>
   <label id="ch-sty-l">Style</label><select id="ch-sty"></select></div>
@@ -258,6 +265,7 @@ const ago=t=>{if(!t)return "never";const s=Date.now()/1000-t;return s<90?"just n
 let META={categories:[],genres:[],channels:[]}, SETTINGS=null, toastT;
 let CH=new URLSearchParams(location.search).get("channel")||localStorage.getItem("channel")||"";   // /?channel=scuzz deep-links a channel
 const cq=p=>p+(p.includes("?")?"&":"?")+"channel="+encodeURIComponent(CH);        // address the selected channel
+const musicCh=()=>META.channels.filter(c=>c.kind!=="jellyfin");   // idents and music only ever air on these
 const chName=slug=>(META.channels.find(c=>c.slug===slug)||{name:slug}).name;
 const logoSrc=slug=>`/logo/${encodeURIComponent(slug)}.png`;
 const chanText=(v,cat)=>!v?`<span class="dim">${["ident","bumper","interstitial","promo"].includes(cat)?"none":"all"}</span>`:v.split(",").map(c=>`<span class="badge">${esc(chName(c).replace(/ 00s$/,""))}</span>`).join(" ");
@@ -350,7 +358,7 @@ function editItem(i){editing=i;const opt=(list,v,lab=x=>x)=>list.map(x=>`<option
   $("#dlg-form").innerHTML=`<label>Artist</label><input type="text" id="e-artist" value="${esc(i.artist)}"><label>Title</label><input type="text" id="e-title" value="${esc(i.title)}">
    <label>Year</label><input type="number" id="e-year" value="${i.year||""}"><label>Genre</label><input type="text" id="e-genre" list="genre-list" value="${esc(i.genre)}"><datalist id="genre-list">${genres.map(g=>`<option value="${esc(g)}">`).join("")}</datalist>
    <label>Category</label><select id="e-category">${opt(META.categories,i.category,catLabel)}</select>
-   <label>Channels</label><div class="checks">${META.channels.map(c=>`<label><input type="checkbox" class="e-ch" value="${c.slug}" ${!i.channels||i.channels.split(",").includes(c.slug)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div><div class="hint">Where this item may be scheduled. How often it comes up on each channel is decided by that channel's genre and artist weights.</div>
+   <label>Channels</label><div class="checks">${musicCh().map(c=>`<label><input type="checkbox" class="e-ch" value="${c.slug}" ${!i.channels||i.channels.split(",").includes(c.slug)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div><div class="hint">Where this item may be scheduled. How often it comes up on each channel is decided by that channel's genre and artist weights.</div>
    <label>Scheduling weight</label><input type="number" id="e-weight" step="0.1" min="0" max="100" value="${i.weight}"><div class="hint">1 = normal, 2 = twice as often, 0 = never scheduled</div>
    <label>Duration (seconds)</label><input type="number" id="e-duration" step="1" min="0" value="${Math.round(i.duration)}">
    <label>Status</label><div>${statusBadge(i)} <span class="small dim">${esc(i.status_detail||"")} ${i.fail_count?`&middot; ${i.fail_count} playback failure(s)`:""}</span> ${["ok","unchecked"].includes(i.status)?"":'<label class="small"><input type="checkbox" id="e-reset"> clear and re-check</label>'}</div>
@@ -460,8 +468,8 @@ function fillSelects(){
   if($("#bulk-cat").options.length<2)$("#bulk-cat").insertAdjacentHTML("beforeend",cats);
   if($("#f-category").options.length<3)$("#f-category").insertAdjacentHTML("beforeend",cats);
   if($("#f-status").options.length<3)$("#f-status").insertAdjacentHTML("beforeend",META.statuses.map(s=>`<option value="${s}">${s.replace("_"," ")}</option>`).join(""));
-  const chans=META.channels.map(c=>`<option value="${c.slug}">${esc(c.name)} only</option>`).join("");
-  if($("#f-channel").options.length<2)$("#f-channel").insertAdjacentHTML("beforeend",META.channels.map(c=>`<option value="${c.slug}">Can air on ${esc(c.name)}</option>`).join(""));
+  const chans=musicCh().map(c=>`<option value="${c.slug}">${esc(c.name)} only</option>`).join("");
+  if($("#f-channel").options.length<2)$("#f-channel").insertAdjacentHTML("beforeend",musicCh().map(c=>`<option value="${c.slug}">Can air on ${esc(c.name)}</option>`).join(""));
   if($("#bulk-chan").options.length<2)$("#bulk-chan").insertAdjacentHTML("beforeend",`<option value="all">All channels</option>`+chans);
   const genres=[...new Set([...META.genres])].sort().map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join("");
   ["a-genre","p-genre","l-genre","bulk-genre","f-genre"].forEach(id=>{const el=$("#"+id);if(el.options.length<2)el.insertAdjacentHTML("beforeend",genres)});
@@ -479,10 +487,10 @@ const CHS={rows:[],mode:"new",slug:"",
       <div style="flex:1;min-width:0"><b>${esc(c.number??"")} ${esc(c.name)}</b>${c.legacy?' <span class="badge cat" title="The original channel: keeps /stream.ts and /logo.png">original</span>':""}<div class="small dim mono">${esc(c.slug)}</div></div><div>${st}</div></div>
       <div class="small dim">${esc(c.description||"")}</div>
       <div class="small"><span class="dim">Now playing:</span> ${np?what(np):'<span class="dim">-</span>'}</div>
-      <div class="small"><span class="dim">Libraries:</span> ${libs}</div>
-      <div class="small"><span class="dim">Style:</span> ${c.style?`<span class="badge cat">${esc(c.style.name)}</span>`:'<span class="dim">none (standard defaults)</span>'}${ov?` <span class="badge" title="${esc(c.overrides.join(", "))}">${ov} override${ov===1?"":"s"}</span>`:""} <span class="dim">&middot; ${c.assets||0} idents/bumpers</span></div>
+      ${c.kind==="jellyfin"?`<div class="small"><span class="dim">Jellyfin tags:</span> ${((c.jellyfin||{}).tags||[]).map(t=>`<span class="badge cat">${esc(t)}</span>`).join(" ")} <span class="dim">(${(c.jellyfin||{}).tag_mode==="all"?"all of":"any of"}) &middot; ${(c.jellyfin||{}).matched??0} programmes, ${(c.jellyfin||{}).hours??0} h &middot; synced ${(c.jellyfin||{}).synced_at?ago((c.jellyfin||{}).synced_at):"never"} &middot; 48 h guide, no idents or audience</span></div>`:`<div class="small"><span class="dim">Libraries:</span> ${libs}</div>
+      <div class="small"><span class="dim">Style:</span> ${c.style?`<span class="badge cat">${esc(c.style.name)}</span>`:'<span class="dim">none (standard defaults)</span>'}${ov?` <span class="badge" title="${esc(c.overrides.join(", "))}">${ov} override${ov===1?"":"s"}</span>`:""} <span class="dim">&middot; ${c.assets||0} idents/bumpers</span></div>`}
       ${(c.warnings||[]).map(w=>`<div class="warn-line">${esc(w)}</div>`).join("")}
-      <div class="row" style="margin:6px 0 0">${c.archived?'<button class="b" data-act="restore">Restore</button> ':`<button class="b" data-act="edit">Edit</button> <button class="b" data-act="libs">Libraries &amp; style</button> <button class="b" data-act="assets">Assets &amp; look</button> <button class="b" data-act="dup">Duplicate</button> <button class="b" data-act="toggle">${c.enabled?"Switch off":"Switch on"}</button> <button class="b" data-act="archive">Archive</button> `}${c.legacy?"":'<button class="b d" data-act="delete">Delete</button>'}</div></div>`}).join("")},
+      <div class="row" style="margin:6px 0 0">${c.archived?'<button class="b" data-act="restore">Restore</button> ':`<button class="b" data-act="edit">Edit</button> ${c.kind==="jellyfin"?'<button class="b" data-act="jfsync">Sync now</button>':'<button class="b" data-act="libs">Libraries &amp; style</button> <button class="b" data-act="assets">Assets &amp; look</button>'} <button class="b" data-act="dup">Duplicate</button> <button class="b" data-act="toggle">${c.enabled?"Switch off":"Switch on"}</button> <button class="b" data-act="archive">Archive</button> `}${c.legacy?"":'<button class="b d" data-act="delete">Delete</button>'}</div></div>`}).join("")},
   async open(mode,c){CHS.mode=mode;CHS.slug=c?c.slug:"";
     $("#ch-title").textContent=mode==="edit"?"Edit "+c.name:mode==="dup"?"Duplicate "+c.name:"New channel";
     $("#ch-form").reset();$("#ch-err").textContent="";
@@ -492,8 +500,17 @@ const CHS={rows:[],mode:"new",slug:"",
     $("#ch-tvg").value=mode==="edit"?c.id:"";$("#ch-tvg").style.display=$("#ch-tvg-l").style.display=mode==="edit"?"":"none";
     $("#ch-desc").value=mode==="edit"?c.description:"";
     $("#ch-copy").innerHTML='<option value="">A blank channel</option>'+CHS.rows.filter(r=>!r.archived).map(r=>`<option value="${esc(r.slug)}">A copy of ${esc(r.name)}</option>`).join("");
-    $("#ch-copy").style.display=$("#ch-copy-l").style.display=mode==="new"?"":"none";
-    const showx=mode!=="edit";["ch-lib-l","ch-libs","ch-lib-h","ch-sty-l","ch-sty"].forEach(id=>$("#"+id).style.display=showx?"":"none");
+    const jfc=c&&c.kind==="jellyfin";$("#ch-kind").value=jfc?"jellyfin":"music";
+    $("#ch-kind-l").style.display=$("#ch-kind").style.display=mode==="new"?"":"none";
+    CHS.layout=()=>{const jf=$("#ch-kind").value==="jellyfin",showx=mode!=="edit"&&!jf;
+      $("#ch-copy").style.display=$("#ch-copy-l").style.display=mode==="new"&&!jf?"":"none";
+      ["ch-lib-l","ch-libs","ch-lib-h","ch-sty-l","ch-sty"].forEach(id=>$("#"+id).style.display=showx?"":"none");
+      $("#ch-jf").style.display=jf?"contents":"none"};
+    CHS.layout();$("#ch-jf-out").textContent="";
+    const jfi=JF.info||await api("/api/jellyfin").catch(()=>({configured:false}));JF.info=jfi;
+    $("#ch-kind-jf").disabled=!jfi.configured;$("#ch-kind-jf").textContent=jfi.configured?"Films and shows from Jellyfin, by tag":"Films and shows from Jellyfin (set JELLYFIN_URL and JELLYFIN_API_KEY first)";
+    if(jfi.configured)await JF.draw(jfc?c.jellyfin:null);
+    const showx=mode!=="edit";
     if(showx){const [L,S]=await Promise.all([api("/api/libraries"),api("/api/styles")]);CHS.libs=L.libraries;
       $("#ch-libs").innerHTML=L.libraries.map(l=>`<label><input type="checkbox" class="ch-lib" value="${l.id}"> ${esc(l.name)}</label>`).join(" ")||'<span class="dim">No libraries yet.</span>';
       const pick=ids=>$$(".ch-lib").forEach(x=>x.checked=ids.includes(+x.value));
@@ -501,13 +518,32 @@ const CHS={rows:[],mode:"new",slug:"",
       $("#ch-sty").innerHTML='<option value="">'+(mode==="new"?"No style (standard defaults)":"Same style as the original")+"</option>"+S.styles.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}
     $("#ch-dlg").showModal()},
   async changed(){await CHS.load();try{await loadSettings()}catch(e){}}};
+const JF={info:null,
+  async draw(cur){let tags=[];try{tags=(await api("/api/jellyfin/tags")).tags}catch(e){$("#ch-jf-out").textContent=e.message}
+    const have=new Set(((cur||{}).tags||[]).map(t=>t.toLowerCase()));
+    $("#ch-jf-tags").innerHTML=tags.map(t=>`<label><input type="checkbox" class="ch-jf-tag" value="${esc(t)}" ${have.has(t.toLowerCase())?"checked":""}> ${esc(t)}</label>`).join(" ")||'<span class="dim">No tags found in Jellyfin: type them below.</span>';
+    $("#ch-jf-extra").value=((cur||{}).tags||[]).filter(t=>!tags.some(x=>x.toLowerCase()===t.toLowerCase())).join(", ");
+    $("#ch-jf-mode").value=(cur||{}).tag_mode||"any";
+    $$(".ch-jf-type").forEach(x=>x.checked=!(cur||{}).types||cur.types.includes(x.value))},
+  src(){const extra=$("#ch-jf-extra").value.split(",").map(s=>s.trim()).filter(Boolean);
+    return {tags:[...$$(".ch-jf-tag:checked").map(x=>x.value),...extra],tag_mode:$("#ch-jf-mode").value,types:$$(".ch-jf-type:checked").map(x=>x.value)}}};
+$("#ch-kind").onchange=()=>CHS.layout&&CHS.layout();
+$("#ch-jf-prev").onclick=async()=>{const o=$("#ch-jf-out");o.textContent="Asking Jellyfin...";
+  try{const p=await api("/api/jellyfin/preview",{method:"POST",json:JF.src()});
+    o.textContent=`${p.programmes} programme${p.programmes===1?"":"s"}, ${p.hours} hours (${p.movies} film${p.movies===1?"":"s"}, ${p.episodes} episode${p.episodes===1?"":"s"})${p.sample.length?": "+p.sample.slice(0,5).join("; ")+(p.programmes>5?"...":""):""}`}
+  catch(e){o.textContent=e.message}};
 $("#ch-new").onclick=()=>CHS.open("new");
 $("#ch-copy").onchange=()=>CHS.pick&&CHS.pick();
 $("#ch-cancel").onclick=()=>$("#ch-dlg").close();
 $("#ch-form").onsubmit=async ev=>{ev.preventDefault();$("#ch-err").textContent="";
   const num=$("#ch-number").value,body={name:$("#ch-name").value,description:$("#ch-desc").value};if(num!=="")body.number=+num;
   try{
-    if(CHS.mode==="edit"){body.id=$("#ch-tvg").value;await api("/api/channels/"+CHS.slug,{method:"PATCH",json:body})}
+    const row=CHS.rows.find(r=>r.slug===CHS.slug),jf=$("#ch-kind").value==="jellyfin";
+    if(CHS.mode==="edit"){body.id=$("#ch-tvg").value;await api("/api/channels/"+CHS.slug,{method:"PATCH",json:body});
+      if(row&&row.kind==="jellyfin")await api("/api/channels/"+CHS.slug+"/jellyfin",{method:"PUT",json:JF.src()})}
+    else if(jf){
+      if(CHS.mode==="dup")await api("/api/channels/"+CHS.slug+"/duplicate",{method:"POST",json:{...body,slug:$("#ch-slug").value,jellyfin:JF.src()}});
+      else await api("/api/channels",{method:"POST",json:{...body,slug:$("#ch-slug").value,kind:"jellyfin",jellyfin:JF.src()}})}
     else{const libs=$$(".ch-lib:checked").map(x=>+x.value),sty=$("#ch-sty").value;let r;
       if(CHS.mode==="dup")r=await api("/api/channels/"+CHS.slug+"/duplicate",{method:"POST",json:{...body,slug:$("#ch-slug").value,libraries:libs}});
       else r=await api("/api/channels",{method:"POST",json:{...body,slug:$("#ch-slug").value,copy_of:$("#ch-copy").value,libraries:libs}});
@@ -517,6 +553,7 @@ $("#ch-rows").onclick=async e=>{const b=e.target.closest("button[data-act]");if(
   const slug=b.closest("[data-slug]").dataset.slug,c=CHS.rows.find(r=>r.slug===slug),act=b.dataset.act;
   try{
     if(act==="edit")return CHS.open("edit",c);
+    if(act==="jfsync"){await api("/api/channels/"+slug+"/jellyfin/sync",{method:"POST"});toast("Synced with Jellyfin");return CHS.changed()}
     if(act==="dup")return CHS.open("dup",c);
     if(act==="libs")return MGR.CHX.libsStyle(slug);
     if(act==="assets")return MGR.CHX.assets(slug);

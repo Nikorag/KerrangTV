@@ -16,6 +16,10 @@ Channels are data, not code. The three built-in channels (Kerrang!, Scuzz, P-Roc
 
 The video stream, the encoder settings and the availability checks are shared by every channel.
 
+## Kinds of channel
+
+A channel plays either music videos (the default, described here) or, with `kind: "jellyfin"`, films and shows from your Jellyfin server picked by tag, with a 48 hour programme guide and no idents or audience features. See [JELLYFIN.md](JELLYFIN.md).
+
 ## Operations
 
 | Action | What it does |

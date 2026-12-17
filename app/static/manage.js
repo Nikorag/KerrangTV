@@ -26,7 +26,7 @@ const MGR = (() => {
 
   /* ---------- channels (for assignment) ---------- */
   let CHANS = [];
-  async function loadChans() { CHANS = (await api("/api/channels")).channels.filter(c => !c.archived); return CHANS; }
+  async function loadChans() { CHANS = (await api("/api/channels")).channels.filter(c => !c.archived && c.kind !== "jellyfin"); return CHANS; }
   const chanChecks = (cls, picked) => CHANS.map(c =>
     `<label><input type="checkbox" class="${cls}" value="${esc(c.slug)}" ${picked.includes(c.slug) ? "checked" : ""}> ${esc(c.name)}</label>`).join("") || '<span class="dim">No channels.</span>';
 

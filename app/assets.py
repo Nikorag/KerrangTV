@@ -28,12 +28,6 @@ class Assets:
             raise CatalogueError(f"no such channel: {slug}", 404)
         return slug
 
-    def _no_jellyfin(self, slugs: list[str]) -> None:
-        """A Jellyfin channel airs programmes only: no idents, bumpers or promos."""
-        for s in slugs:
-            if self.db.one("SELECT 1 FROM channels WHERE slug=? AND kind='jellyfin'", (s,)):
-                raise CatalogueError(f"{s} is a Jellyfin channel: it airs no idents, bumpers or promos")
-
     def _assets(self, ids: list[int]) -> list[int]:
         """Only real interstitials count; anything else in the list is ignored."""
         if not ids:
@@ -78,7 +72,6 @@ class Assets:
     def attach(self, slug: str, ids: Any) -> int:
         """Attach assets to a channel (those already there are left alone). Returns how many were new."""
         slug = self._channel(slug)
-        self._no_jellyfin([slug])
         new = 0
         for i in self._assets(_ids(ids)):
             cur = self.db.asset_channels(i)
@@ -106,7 +99,6 @@ class Assets:
         if not self._assets([int(item_id)]):
             raise CatalogueError(f"no such ident, bumper or promo: {item_id}", 404)
         wanted = [self._channel(str(s)) for s in slugs]
-        self._no_jellyfin(wanted)
         before = self.db.asset_channels(int(item_id))
         out = self.db.set_asset_channels(int(item_id), wanted)
         self._replan(sorted(set(before) - set(out)))
@@ -120,8 +112,7 @@ class Assets:
 
     def shared_ids(self, exclude: str = "") -> list[int]:
         """Assets attached to every active channel (other than `exclude`): what a blank new channel starts with."""
-        slugs = [r["slug"] for r in self.db.q(
-            "SELECT slug FROM channels WHERE archived=0 AND kind<>'jellyfin' AND slug<>?", (exclude,))]
+        slugs = [r["slug"] for r in self.db.q("SELECT slug FROM channels WHERE archived=0 AND slug<>?", (exclude,))]
         if not slugs:
             return []
         marks = ",".join("?" * len(slugs))

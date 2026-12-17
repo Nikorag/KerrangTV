@@ -177,7 +177,6 @@ class Broadcaster:
         # audience graphics (QR badge, ticker, vote card). Optional by construction: if the audience service
         # is absent or anything about the graphics fails, the channel plays on without them.
         self.audience: Any = None
-        self.jellyfin: Any = None       # the Jellyfin client, for a Jellyfin channel's programmes
         self._gfx_strikes = 0
         self._gfx_off_until = 0.0
 
@@ -418,10 +417,6 @@ class Broadcaster:
             if not p.is_file():
                 raise PlayFailed("file missing", "unavailable")
             return [StreamInput(url=str(p))], 0.0
-        if item["source"] == "jellyfin":
-            if self.jellyfin is None or not self.jellyfin.configured:
-                raise PlayFailed("Jellyfin is not configured", "error", transient=True)
-            return [StreamInput(url=self.jellyfin.stream_url(item["location"]), headers=self.jellyfin.auth_headers())], 0.0
         return [StreamInput(url=item["location"])], 0.0
 
     async def _play_entry(self, entry: dict, offset: float) -> None:
@@ -467,10 +462,8 @@ class Broadcaster:
             self.log.warning("playback interrupted", extra={"item": item["id"], "at": round(offset, 1), "attempt": attempts,
                                                        "err": err[-300:]})
             if attempts > 2 or (attempts > 1 and emitted < 1.0):
-                transient = item["source"] in ("youtube", "jellyfin") and emitted > 0
-                if item["source"] == "jellyfin" and not transient:
-                    transient = not await self.jellyfin.reachable()     # the server is down: not the programme's fault
-                raise PlayFailed(f"playback failed: {err[-200:] or 'no output from source'}", transient=transient)
+                raise PlayFailed(f"playback failed: {err[-200:] or 'no output from source'}",
+                                 transient=item["source"] == "youtube" and emitted > 0)
             if item["source"] == "youtube":
                 self.yt.invalidate(item["video_id"])
                 force = True
@@ -511,9 +504,8 @@ class Broadcaster:
 
     def _graphics(self, item: dict, seek: float, run_seconds: float) -> dict | None:
         """What to draw over this item (or None). Never raises: the stream matters more than the overlay."""
-        if self.audience is None or self.settings["stream"]["mode"] == "copy" or item.get("source") == "system" \
-                or getattr(self.settings, "kind", "music") != "music":
-            return None                 # no audience graphics on a Jellyfin channel
+        if self.audience is None or self.settings["stream"]["mode"] == "copy" or item.get("source") == "system":
+            return None
         if time.time() < self._gfx_off_until:
             return None
         try:

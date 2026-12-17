@@ -117,7 +117,6 @@ class Scheduler:
         self._pool_version = -1
         self._videos: list[dict] = []
         self._inters: list[dict] = []
-        self.kind = str(getattr(settings, "kind", "music"))     # music | jellyfin
 
     # -- candidate pools ----------------------------------------------------
     def _pools(self) -> tuple[list[dict], list[dict]]:
@@ -129,15 +128,6 @@ class Scheduler:
                 return self._videos, self._inters
             cols = "id, artist, title, genre, year, weight, duration, category, channels, video_id"
             marks = ",".join("?" * len(INTERSTITIAL_CATEGORIES))
-            if self.kind == "jellyfin":
-                # programmes from the channel's own library, and never an ident, bumper or promo, whatever is attached
-                self._videos = [dict(d) for d in self.db.q(
-                    f"SELECT {cols} FROM items WHERE category='programme' AND {ELIGIBLE} AND weight>0 AND id IN "
-                    "(SELECT li.item_id FROM library_items li JOIN channel_libraries cl ON cl.library_id=li.library_id "
-                    "WHERE cl.channel=?)", (self.channel,))]
-                self._inters = []
-                self._pool_version = self.db.library_version
-                return self._videos, self._inters
 
             def mine(rows) -> list[dict]:
                 # an item with no channel list belongs to every channel
@@ -347,23 +337,14 @@ class Scheduler:
                 cursor = now
             else:
                 cursor = self._tail_end() or now
-            hours = float(cfg.get("lookahead_hours") or 0)
-            if hours > 0:
-                # plan by the clock (a guide that always reaches `hours` ahead), not by the number of items
-                horizon = now + hours * 3600
-                need = self.MAX_PLAN_ITEMS if cursor < horizon else 0
-            else:
-                horizon = float("inf")
-                ahead = self.db.one("SELECT COUNT(*) c FROM timeline WHERE start>? AND state='scheduled'", (now,))["c"]
-                need = int(cfg.get("lookahead_items") or 20) - ahead
+            ahead = self.db.one("SELECT COUNT(*) c FROM timeline WHERE start>? AND state='scheduled'", (now,))["c"]
+            need = int(cfg.get("lookahead_items") or 20) - ahead
             if not cur:
                 need = max(need, 1)
             if need <= 0:
                 return
             recent = self._recent(cursor + 0.001)
             for _ in range(need):
-                if cursor >= horizon and cur:
-                    break
                 it = self.pick(cursor, recent)
                 if not it:
                     break
@@ -371,10 +352,6 @@ class Scheduler:
                 recent.append({"item_id": it["id"], "artist": it["artist"], "category": it["category"], "start": cursor,
                                "origin": ""})
                 cursor += it["duration"]
-                if cursor >= horizon:
-                    break
-
-    MAX_PLAN_ITEMS = 3000          # a safety stop for the by-the-clock plan (programmes are never this short)
 
     def current(self, now: float | None = None) -> tuple[dict | None, float]:
         """(timeline row joined with its item, seconds into it) for `now`."""
@@ -622,17 +599,6 @@ class Scheduler:
         now = self.clock() if now is None else now
         return self._view(self.db.q(self._VIEW_SQL + "WHERE t.start+t.duration<=? OR t.state IN ('failed','skipped') "
                                     "ORDER BY t.start DESC LIMIT ?", (now, limit)))
-
-    def guide(self, hours: float, now: float | None = None, back: float = 3600.0) -> list[dict]:
-        """What the guide shows for a Jellyfin channel: every planned programme from `back` seconds ago to `hours` ahead,
-        with what Jellyfin told us about it (series, season, episode, overview, genres)."""
-        now = self.clock() if now is None else now
-        rows = self.db.q(
-            "SELECT t.start, t.duration, i.title, i.artist, i.year, i.genre, m.kind, m.series, m.season, m.episode, "
-            "m.overview, m.genres FROM timeline t LEFT JOIN items i ON i.id=t.item_id "
-            "LEFT JOIN jellyfin_meta m ON m.item_id=t.item_id WHERE t.state IN ('scheduled','aired') "
-            "AND t.start+t.duration>? AND t.start<? ORDER BY t.start", (now - back, now + hours * 3600))
-        return [dict(r) for r in rows]
 
     def now_playing(self, now: float | None = None) -> dict | None:
         now = self.clock() if now is None else now

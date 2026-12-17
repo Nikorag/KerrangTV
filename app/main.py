@@ -16,7 +16,7 @@ from .db import Database, open_db
 from .oidc import Oidc
 from .library import Library
 from .logsetup import setup as setup_logging
-from .channels import Channel, ChannelError, ChannelRegistry, default_channel
+from .channels import Channel, ChannelRegistry, default_channel
 from .settings import Settings
 from .streamer import FFmpegCaps
 from .audience import Audience
@@ -30,8 +30,6 @@ from .catalogue import Catalogue
 from .curation.service import Curation
 from .curationapi import setup_curation_routes
 from .channelsapi import setup_channel_routes
-from .jellyfin import Jellyfin, JellyfinSync
-from .jellyfinapi import setup_jellyfin_routes
 from .libraryapi import setup_library_routes
 from .styles import Styles
 from .mcp import setup_mcp_routes
@@ -123,32 +121,6 @@ async def _audience_loop(app: web.Application) -> None:
         await asyncio.sleep(3)
 
 
-JELLYFIN_REFRESH_SECONDS = 30 * 60
-
-
-async def _jellyfin_loop(app: web.Application) -> None:
-    """Keeps every Jellyfin channel's programmes in step with the server: films added or tagged since, and programmes
-    that were deleted or untagged. A server that cannot be reached changes nothing (the channel keeps its plan)."""
-    await asyncio.sleep(30)
-    while True:
-        try:
-            if app["jellyfin"].configured:
-                for ch in list(app["channels"].values()):
-                    if ch.kind == "jellyfin" and ch.enabled:
-                        try:
-                            res = await app["registry"].sync_jellyfin(ch.slug, background=True)
-                            if res.get("added") or res.get("removed"):
-                                log.info("jellyfin channel refreshed", extra={"channel": ch.slug, "added": res.get("added"),
-                                                                              "removed": res.get("removed")})
-                        except ChannelError as e:
-                            log.warning("jellyfin refresh failed", extra={"channel": ch.slug, "reason": str(e)})
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            log.exception("jellyfin refresh failed")
-        await asyncio.sleep(JELLYFIN_REFRESH_SECONDS)
-
-
 async def _checker(app: web.Application) -> None:
     """Periodic availability checks: a small batch of the most overdue items."""
     lib: Library = app["lib"]
@@ -201,8 +173,6 @@ async def _startup(app: web.Application) -> None:
         await app["caps"].probe(cfg.ffmpeg)
         for ch in list(app["channels"].values()):
             await app["registry"].ensure_ident(ch)
-            if ch.kind == "jellyfin":
-                await app["registry"].ensure_logo(ch)
     else:
         log.error("ffmpeg not found - the stream endpoint will not work", extra={"ffmpeg": cfg.ffmpeg})
     on_air = {}
@@ -216,8 +186,7 @@ async def _startup(app: web.Application) -> None:
     if cfg.background_tasks:
         app["bg"] = [asyncio.create_task(_ticker(app), name="ticker"),
                      asyncio.create_task(_checker(app), name="checker"),
-                     asyncio.create_task(_audience_loop(app), name="audience"),
-                     asyncio.create_task(_jellyfin_loop(app), name="jellyfin")]
+                     asyncio.create_task(_audience_loop(app), name="audience")]
 
 
 async def _cleanup(app: web.Application) -> None:
@@ -227,7 +196,6 @@ async def _cleanup(app: web.Application) -> None:
     await asyncio.gather(*app.get("bg", []), return_exceptions=True)
     await app["lib"].jobs.cancel()
     await app["curation"].shutdown()
-    await app["jellyfin"].close()
     await asyncio.gather(*(ch.broadcaster.stop() for ch in app["channels"].values()), return_exceptions=True)
     app["db"].close()
 
@@ -259,9 +227,6 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     registry.styles = styles
     assets = Assets(db, channels)
     registry.assets = assets
-    jellyfin = Jellyfin(cfg.jellyfin_url, cfg.jellyfin_api_key)
-    registry.jellyfin = jellyfin
-    registry.jf_sync = JellyfinSync(db, jellyfin, channels)
     curation = Curation(db, lib, yt, cfg)
     registry.load()
     if not channels:
@@ -270,13 +235,12 @@ def create_app(cfg: Config | None = None, yt: YouTube | None = None) -> web.Appl
     assert primary is not None
     # "settings" is the shared view (stream / checks / audience sections); "sched" / "broadcaster" are the default
     # channel's, kept for single-channel callers
-    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry, catalogue=catalogue, styles=styles, assets=assets, curation=curation, jellyfin=jellyfin,
+    app.update(cfg=cfg, db=db, settings=base, yt=yt, lib=lib, channels=channels, caps=caps, registry=registry, catalogue=catalogue, styles=styles, assets=assets, curation=curation,
                sched=primary.sched, broadcaster=primary.broadcaster, drop_item=drop_everywhere,
                sysmon=SysMon(), started=time.time(), limiter=limiter, auth=auth, oidc=oidc, audience=audience)
     setup_routes(app)
     setup_admin_routes(app)
     setup_channel_routes(app)
-    setup_jellyfin_routes(app)
     setup_library_routes(app)
     setup_style_routes(app)
     setup_asset_routes(app)

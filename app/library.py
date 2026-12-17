@@ -152,7 +152,7 @@ class Library:
     def list_items(self, q: str = "", category: str = "", status: str = "", genre: str = "", enabled: str = "",
                    sort: str = "artist", limit: int = 100, offset: int = 0, channel: str = "",
                    library: int | None = None, unassigned: bool = False) -> dict[str, Any]:
-        where: list[str] = ["source NOT IN ('system','jellyfin')"]    # the voting ident and Jellyfin programmes are not library content
+        where: list[str] = ["source <> 'system'"]       # system items (the voting ident) are not library content
         args: list[Any] = []
         if unassigned:      # music videos in no library: no channel can play them
             where.append("category='music_video' AND id NOT IN (SELECT item_id FROM library_items)")
@@ -208,12 +208,12 @@ class Library:
               SUM(CASE WHEN status NOT IN ('ok','unchecked') THEN 1 ELSE 0 END) unavailable,
               SUM(CASE WHEN status='unchecked' THEN 1 ELSE 0 END) unchecked,
               SUM(CASE WHEN enabled=0 THEN 1 ELSE 0 END) disabled
-            FROM items WHERE source NOT IN ('system','jellyfin')""")
+            FROM items WHERE source <> 'system'""")
         return {k: int(r[k] or 0) for k in r.keys()}
 
     def facets(self) -> dict[str, list]:
         return {
-            "genres": [r["genre"] for r in self.db.q("SELECT DISTINCT genre FROM items WHERE genre<>'' AND source NOT IN ('system','jellyfin') ORDER BY genre")],
+            "genres": [r["genre"] for r in self.db.q("SELECT DISTINCT genre FROM items WHERE genre<>'' AND source<>'system' ORDER BY genre")],
             "categories": CATEGORIES,
         }
 
@@ -221,7 +221,7 @@ class Library:
         keys = ("source", "video_id", "location", "title", "artist", "duration", "year", "genre", "category",
                 "weight", "enabled", "status", "channels")
         return {"version": 1, "exported_at": time.time(),
-                "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items WHERE source NOT IN ('system','jellyfin') ORDER BY artist, title")]}
+                "items": [{k: r[k] for k in keys} for r in self.db.q("SELECT * FROM items WHERE source<>'system' ORDER BY artist, title")]}
 
     # -- insertion ----------------------------------------------------------
     def _target(self, library: Any) -> int | None:
@@ -522,7 +522,7 @@ class Library:
             else:
                 cutoff = time.time() - self.settings["checks"]["recheck_hours"] * 3600
                 rows = [dict(r) for r in self.db.q(
-                    "SELECT * FROM items WHERE source NOT IN ('system','jellyfin') AND (last_checked IS NULL OR last_checked < ?) "
+                    "SELECT * FROM items WHERE source<>'system' AND (last_checked IS NULL OR last_checked < ?) "
                     "ORDER BY (status='unchecked') DESC, last_checked IS NOT NULL, last_checked LIMIT ?", (cutoff, limit))]
             for i, item in enumerate(rows):
                 st = await self.check_item(item)

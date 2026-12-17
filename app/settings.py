@@ -68,7 +68,6 @@ DEFAULTS: dict[str, Any] = {
             {"from": 2010, "to": 9999, "weight": 0.3},
         ],
         "lookahead_items": 20,
-        "lookahead_hours": 0,           # > 0: plan this many hours ahead instead of N items (Jellyfin channels: the guide)
         # --- added with programming styles; all empty = no effect, so existing schedules behave as before
         "decade_weights": {},           # "1990s" -> multiplier (missing = 1.0)
         "track_weights": {},            # YouTube video id -> multiplier (missing = 1.0)
@@ -204,15 +203,6 @@ CHANNELS: list[dict[str, Any]] = [
 PRIMARY = CHANNELS[0]["slug"]
 CHANNEL_SECTIONS = ("channel", "schedule", "interaction")     # per channel; "stream", "checks" and "audience" are shared
 
-# A Jellyfin channel plays programmes (films, episodes) picked by tag. Its schedule is not a music rotation: no
-# idents, bumpers or promos between programmes, a long repeat window and a guide planned a couple of days ahead.
-KINDS = ("music", "jellyfin")
-JELLYFIN_GUIDE_HOURS = 48
-JELLYFIN_SCHEDULE: dict[str, Any] = {
-    "interstitial_every": 0, "artist_gap": 1, "repeat_minutes": 1440, "lookahead_hours": JELLYFIN_GUIDE_HOURS,
-    "year_weights": [], "genre_weights": {}, "artist_weights": {}, "blocks": [], "dayparts": [],
-}
-
 
 WHOLE_KEYS = ("genre_weights", "artist_weights", "decade_weights", "track_weights", "branding")    # name -> weight maps are replaced, not merged, so entries can be removed
 
@@ -291,7 +281,6 @@ class ChannelSettings:
 
     def __init__(self, base: Settings, preset: dict[str, Any], primary: bool | None = None) -> None:
         self.base, self.preset, self.slug = base, preset, preset["slug"]
-        self.kind = preset.get("kind") if preset.get("kind") in KINDS else "music"
         # the original channel keeps its settings under the plain section names (so existing installs upgrade untouched)
         self.primary = self.slug == PRIMARY if primary is None else bool(primary)
         self._cache: dict[str, Any] | None = None
@@ -337,31 +326,15 @@ class ChannelSettings:
                     merged = _merge(copy.deepcopy(DEFAULTS[sec]), copy.deepcopy(self.preset.get(sec) or {}))
                     saved = self.base.stored(f"{self.slug}:{sec}")
                     out[sec] = _merge(merged, saved) if isinstance(saved, dict) else merged
-            if self.kind == "jellyfin":
-                self._jellyfin_rules(out)
             self._cache, self._gen = out, self.base.gen
         return self._cache
-
-    @staticmethod
-    def _jellyfin_rules(out: dict[str, Any]) -> None:
-        """What holds for a Jellyfin channel whatever its style or saved settings say: no idents, bumpers or promos, no
-        audience participation, and a guide planned at least as far ahead as the guide it publishes."""
-        sch = out["schedule"]
-        sch["interstitial_every"] = 0
-        sch["lookahead_hours"] = max(float(sch.get("lookahead_hours") or 0), float(out["channel"].get("epg_hours") or 0),
-                                     JELLYFIN_GUIDE_HOURS)
-        out["interaction"] = {**out["interaction"], "enabled": False}
 
     def __getitem__(self, section: str) -> dict[str, Any]:
         if section == "stream":
             # what the streamer and encoder see: the shared stream settings with this channel's own look on top
             look = self.all()["channel"].get("branding") or {}
-            st = self.all()["stream"]
             if look:
-                st = {**st, **{k: v for k, v in look.items() if k in BRANDING_KEYS}}
-            if self.kind == "jellyfin" and st.get("mode") != "overlay":
-                st = {**st, "mode": "overlay"}      # the channel's logo is part of the feed, so it is always encoded
-            return st
+                return {**self.all()["stream"], **{k: v for k, v in look.items() if k in BRANDING_KEYS}}
         return self.all()[section]
 
     def _put(self, key: str, value: Any) -> None:
@@ -422,7 +395,6 @@ def validate(patch: dict[str, Any]) -> None:
     num("schedule", "repeat_minutes", 0, 100000); num("schedule", "artist_gap", 0, 500)
     num("schedule", "interstitial_every", 0, 1000); num("schedule", "interstitial_max_consecutive", 1, 10)
     num("schedule", "interstitial_repeat_minutes", 0, 100000); num("schedule", "lookahead_items", 5, 200)
-    num("schedule", "lookahead_hours", 0, 336)
     num("channel", "epg_block_minutes", 5, 1440); num("channel", "epg_hours", 24, 336)
     num("channel", "number", 0, 99999); num("channel", "logo_scale", 0.1, 5)
     for key in ("genre_weights", "artist_weights", "decade_weights", "track_weights"):

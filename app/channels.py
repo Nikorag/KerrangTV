@@ -21,12 +21,11 @@ from typing import Any
 from .catalogue import Catalogue, resolve_library
 from .config import Config
 from .db import Database
-from .settings import CHANNEL_SECTIONS, JELLYFIN_SCHEDULE, KINDS, ChannelSettings, Settings
+from .settings import CHANNEL_SECTIONS, ChannelSettings, Settings
 from .streamer import Broadcaster, FFmpegCaps
 from .scheduler import Scheduler
 from .assets import Assets
 from .styles import Styles
-from .jellyfin import Jellyfin, JellyfinError, JellyfinSync, clean_source, render_text_logo
 
 log = logging.getLogger("channels")
 
@@ -50,13 +49,12 @@ class Channel:
     def __init__(self, slug: str, settings: ChannelSettings, sched: Scheduler, broadcaster: Broadcaster,
                  legacy: bool | None = None, enabled: bool = True) -> None:
         self.slug, self.settings, self.sched, self.broadcaster = slug, settings, sched, broadcaster
-        self.kind = str(getattr(settings, "kind", "music"))     # music | jellyfin
         self.legacy = bool(getattr(settings, "primary", False)) if legacy is None else bool(legacy)
         self.enabled = enabled
 
     def info(self) -> dict[str, Any]:
         """Channel identity for the playlist / guide."""
-        return {**self.settings["channel"], "slug": self.slug, "legacy": self.legacy, "kind": self.kind}
+        return {**self.settings["channel"], "slug": self.slug, "legacy": self.legacy}
 
 
 def default_channel(channels: dict[str, Channel]) -> Channel | None:
@@ -85,11 +83,6 @@ class ChannelStore:
             d["preset"] = json.loads(d.get("preset") or "{}")
         except ValueError:
             d["preset"] = {}
-        try:
-            d["source"] = json.loads(d.get("source") or "{}")
-        except ValueError:
-            d["source"] = {}
-        d["kind"] = d.get("kind") or "music"
         for k in ("enabled", "archived", "legacy"):
             d[k] = bool(d[k])
         return d
@@ -104,17 +97,12 @@ class ChannelStore:
         r = self.db.one("SELECT * FROM channels WHERE slug=?", (slug,))
         return self._row(r) if r else None
 
-    def insert(self, slug: str, preset: dict[str, Any], enabled: bool = True, kind: str = "music",
-               source: dict[str, Any] | None = None) -> dict[str, Any]:
+    def insert(self, slug: str, preset: dict[str, Any], enabled: bool = True) -> dict[str, Any]:
         pos = (self.db.one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM channels") or {"p": 0})["p"]
         now = time.time()
-        self.db.x("INSERT INTO channels(slug, enabled, archived, legacy, position, preset, created_at, updated_at, kind, source) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                  (slug, 1 if enabled else 0, 0, 0, pos, json.dumps(preset), now, now, kind, json.dumps(source or {})))
+        self.db.x("INSERT INTO channels(slug, enabled, archived, legacy, position, preset, created_at, updated_at) "
+                  "VALUES(?,?,?,?,?,?,?,?)", (slug, 1 if enabled else 0, 0, 0, pos, json.dumps(preset), now, now))
         return self.get(slug) or {}
-
-    def set_source(self, slug: str, source: dict[str, Any]) -> None:
-        self.db.x("UPDATE channels SET source=?, updated_at=? WHERE slug=?", (json.dumps(source), time.time(), slug))
 
     def set(self, slug: str, **flags: bool) -> None:
         for k, v in flags.items():
@@ -137,8 +125,6 @@ class ChannelRegistry:
         self.catalogue: Catalogue | None = None     # set by create_app: the libraries a channel is assigned to
         self.styles: Styles | None = None           # set by create_app: the programming styles
         self.assets: Assets | None = None           # set by create_app: idents, bumpers and promos per channel
-        self.jellyfin: Jellyfin | None = None       # set by create_app: the Jellyfin server, if one is configured
-        self.jf_sync: JellyfinSync | None = None
 
     # -- start-up ------------------------------------------------------------
     def load(self) -> None:
@@ -146,8 +132,7 @@ class ChannelRegistry:
             self._start(row)
 
     def _view(self, row: dict[str, Any]) -> ChannelSettings:
-        return ChannelSettings(self.base, {**row["preset"], "slug": row["slug"], "kind": row.get("kind", "music")},
-                               primary=row["legacy"])
+        return ChannelSettings(self.base, {**row["preset"], "slug": row["slug"]}, primary=row["legacy"])
 
     def _start(self, row: dict[str, Any]) -> Channel:
         slug, legacy = row["slug"], row["legacy"]
@@ -155,7 +140,6 @@ class ChannelRegistry:
         sched = Scheduler(self.db, view, channel=slug, legacy=legacy)
         bc = Broadcaster(self.cfg, self.db, view, sched, self.lib, self.yt, slug=slug, caps=self.caps, legacy=legacy)
         bc.audience = self.audience
-        bc.jellyfin = self.jellyfin
         ch = Channel(slug, view, sched, bc, legacy=legacy, enabled=row["enabled"])
         self.channels[slug] = ch
         return ch
@@ -173,9 +157,7 @@ class ChannelRegistry:
         out = {"slug": row["slug"], "name": c["name"], "id": c["id"], "number": c.get("number"),
                "description": c.get("epg_description", ""), "group": c.get("group", ""),
                "enabled": row["enabled"], "archived": row["archived"], "legacy": row["legacy"],
-               "running": ch is not None, "created_at": row["created_at"], "kind": row.get("kind", "music")}
-        if out["kind"] == "jellyfin":
-            out["jellyfin"] = dict(row.get("source") or {})
+               "running": ch is not None, "created_at": row["created_at"]}
         libs = [{"id": r["id"], "name": r["name"], "slug": r["slug"], "tracks": r["tracks"], "playable": r["playable"]}
                 for r in (self.catalogue.channel_libraries(row["slug"]) if self.catalogue else [])]
         out["libraries"] = libs
@@ -188,8 +170,6 @@ class ChannelRegistry:
         out["warnings"] = ([] if any(x["playable"] for x in libs) else
                            ["no library is assigned: this channel has nothing to play and shows its holding slate"
                             if not libs else "its libraries have no playable tracks: the channel shows its holding slate"])
-        if out["kind"] == "jellyfin" and not (self.jellyfin and self.jellyfin.configured):
-            out["warnings"].append("Jellyfin is not configured (JELLYFIN_URL and JELLYFIN_API_KEY): nothing can be played")
         if ch:
             st = ch.broadcaster.status()
             np = ch.sched.now_playing()
@@ -219,26 +199,13 @@ class ChannelRegistry:
             raise ChannelError(f"a channel with the slug {slug!r} already exists", 409)
 
     async def create(self, name: str, slug: str = "", number: int | None = None, description: str = "",
-                     source: str = "", enabled: bool = True, libraries: list | None = None, kind: str = "music",
-                     jellyfin: dict[str, Any] | None = None) -> dict[str, Any]:
+                     source: str = "", enabled: bool = True, libraries: list | None = None) -> dict[str, Any]:
         """A new channel, from scratch or (source=slug) as a copy of an existing one's identity, schedule and
         interaction settings and logo. `libraries` (ids or slugs) says what it plays from; left out, a copy shares its
-        source's libraries and a new channel gets the default library. Pass [] for none (it then holds on its slate).
-
-        kind="jellyfin" makes a channel that plays programmes from Jellyfin picked by tag (`jellyfin` = {tags, tag_mode,
-        types}); copying one gives a Jellyfin channel with the same tags unless new ones are passed."""
+        source's libraries and a new channel gets the default library. Pass [] for none (it then holds on its slate)."""
         name = (name or "").strip()
         if not name or len(name) > 60:
             raise ChannelError("give the channel a name (up to 60 characters)")
-        kind = (kind or "music").strip().lower()
-        if kind not in KINDS:
-            raise ChannelError(f"kind must be one of: {', '.join(KINDS)}")
-        if source:
-            src_row = self.store.get(source)
-            if src_row and src_row.get("kind") == "jellyfin":
-                kind, jellyfin = "jellyfin", jellyfin or src_row.get("source")
-            elif src_row and kind == "jellyfin":
-                raise ChannelError("a Jellyfin channel cannot be copied from a music channel: create it from scratch")
         if slug:
             slug = slug.strip().lower()
             self._check_slug(slug)
@@ -255,8 +222,6 @@ class ChannelRegistry:
             tvg, n = f"{slug}{n}.tv", n + 1
         identity = {"name": name, "id": tvg, "number": int(number), "epg_title": f"Non Stop {name}",
                     "epg_description": description.strip() or "Non-stop music videos."}
-        if kind == "jellyfin":
-            return await self._create_jellyfin(slug, identity, description, enabled, jellyfin, source)
         preset: dict[str, Any] = {"channel": identity, "schedule": {}, "interaction": {}}
         src_logo = None
         style_id: int | None = None
@@ -317,8 +282,8 @@ class ChannelRegistry:
         """The channel's built-in ident (rendered from its logo), once."""
         from . import ident
         cfg = self.cfg
-        if ch.kind == "jellyfin" or not (cfg.builtin_ident and cfg.have_ffmpeg()):
-            return                      # a Jellyfin channel airs no idents
+        if not (cfg.builtin_ident and cfg.have_ffmpeg()):
+            return
         key = "builtin_ident" if ch.legacy else f"builtin_ident:{ch.slug}"
         if self.db.meta_get(key) is not None:
             return
@@ -329,85 +294,6 @@ class ChannelRegistry:
                                  "duration": ident.SECONDS, "category": "ident", "status": "ok", "weight": 0.5,
                                  "channels": ch.slug}, via="builtin")
             self.db.meta_set(key, "1")
-
-    # -- Jellyfin channels ---------------------------------------------------
-    def _jf(self) -> tuple[Jellyfin, JellyfinSync]:
-        if not (self.jellyfin and self.jellyfin.configured and self.jf_sync):
-            raise ChannelError("Jellyfin is not configured: set JELLYFIN_URL and JELLYFIN_API_KEY and restart", 400)
-        return self.jellyfin, self.jf_sync
-
-    async def _create_jellyfin(self, slug: str, identity: dict[str, Any], description: str, enabled: bool,
-                               jellyfin: dict[str, Any] | None, copy_of: str) -> dict[str, Any]:
-        jf, sync = self._jf()
-        try:
-            src = clean_source(jellyfin or {})
-        except ValueError as e:
-            raise ChannelError(str(e)) from e
-        try:
-            programmes = await jf.fetch(src["tags"], src["tag_mode"], src["types"])
-        except JellyfinError as e:
-            raise ChannelError(str(e), e.status) from e
-        identity.update(group="Jellyfin", epg_title=identity["name"],
-                        epg_description=description.strip() or f"Programmes tagged {', '.join(src['tags'])} on Jellyfin.")
-        preset: dict[str, Any] = {"channel": identity, "schedule": dict(JELLYFIN_SCHEDULE), "interaction": {"enabled": False}}
-        row = self.store.insert(slug, preset, enabled, kind="jellyfin", source=src)
-        ch = self._start(row)
-        src_logo = None
-        if copy_of:
-            other = self.channels.get(copy_of)
-            if other is not None and other.broadcaster.custom_logo_path.is_file():
-                src_logo = other.broadcaster.custom_logo_path
-        if src_logo is not None:
-            shutil.copyfile(src_logo, ch.broadcaster.custom_logo_path)
-        else:
-            await self.ensure_logo(ch)
-        await self._apply_jellyfin(slug, identity["name"], src, programmes, replan=True)
-        ch.sched.ensure()
-        log.info("jellyfin channel created", extra={"channel": slug, "tags": src["tags"]})
-        return self.describe(self.store.get(slug) or row)
-
-    async def _apply_jellyfin(self, slug: str, name: str, src: dict[str, Any], programmes, replan: bool,
-                              keep_if_empty: bool = False) -> dict[str, Any]:
-        _, sync = self._jf()
-        res = await sync.sync(slug, name, src, replan=replan, keep_if_empty=keep_if_empty, programmes=programmes)
-        if not res.get("skipped"):
-            self.store.set_source(slug, {**src, "synced_at": time.time(), "matched": res["matched"], "hours": res["hours"]})
-        return res
-
-    async def sync_jellyfin(self, slug: str, settings: dict[str, Any] | None = None,
-                            background: bool = False) -> dict[str, Any]:
-        """Re-read the channel's tags from Jellyfin. With `settings` ({tags, tag_mode, types}) the channel is also
-        pointed at different tags, which re-plans its whole schedule. `background` is the periodic refresh: it never
-        empties a channel because of one empty answer."""
-        row = self.store.get(slug)
-        if not row:
-            raise ChannelError(f"no such channel: {slug}", 404)
-        if row.get("kind") != "jellyfin":
-            raise ChannelError("only a Jellyfin channel has tags to sync")
-        jf, _ = self._jf()
-        old = row.get("source") or {}
-        try:
-            src = clean_source({**old, **settings}) if settings is not None else clean_source(old)
-        except ValueError as e:
-            raise ChannelError(str(e)) from e
-        changed = any(src[k] != old.get(k) for k in ("tags", "tag_mode", "types"))
-        try:
-            programmes = await jf.fetch(src["tags"], src["tag_mode"], src["types"])
-        except JellyfinError as e:
-            raise ChannelError(str(e), e.status) from e
-        name = str(self._view(row).all()["channel"]["name"])
-        res = await self._apply_jellyfin(slug, name, src, programmes, replan=changed, keep_if_empty=background and not changed)
-        return {**res, "channel": self.describe(self.store.get(slug) or row)}
-
-    async def ensure_logo(self, ch: Channel) -> None:
-        """A channel with no logo of its own gets a plain wordmark of its name, so it never wears another channel's."""
-        bc = ch.broadcaster
-        if bc.custom_logo_path.is_file() or not self.cfg.have_ffmpeg():
-            return
-        font = bc._caption_font()
-        if font:
-            await render_text_logo(self.cfg.ffmpeg, font, str(ch.settings["channel"]["name"]), bc.custom_logo_path,
-                                   self.cfg.data_dir)
 
     # -- changing ------------------------------------------------------------
     def update(self, slug: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -501,8 +387,6 @@ class ChannelRegistry:
             if SLUG.fullmatch(slug):
                 d.x(f"DROP TABLE IF EXISTS timeline_{slug}")
             self.store.remove(slug)
-        if row.get("kind") == "jellyfin" and self.jf_sync is not None:
-            self.jf_sync.forget(slug)
         self.base.gen += 1
         for f in (self.cfg.data_dir / f"logo_{slug}.png", *self.cfg.data_dir.glob(f"caption*_{slug}.txt")):
             f.unlink(missing_ok=True)

@@ -35,8 +35,7 @@ async def channels_create(request: web.Request) -> web.Response:
     row = await _reg(request).create(
         name=str(d.get("name") or ""), slug=str(d.get("slug") or ""), number=_int_or_none(d.get("number")),
         description=str(d.get("description") or ""), source=str(d.get("copy_of") or ""),
-        enabled=bool(d.get("enabled", True)), libraries=d.get("libraries"), kind=str(d.get("kind") or "music"),
-        jellyfin=d.get("jellyfin"))
+        enabled=bool(d.get("enabled", True)), libraries=d.get("libraries"))
     return web.json_response({"channel": row}, status=201)
 
 
@@ -53,8 +52,7 @@ async def channels_duplicate(request: web.Request) -> web.Response:
     d = await body(request)
     row = await _reg(request).create(
         name=str(d.get("name") or ""), slug=str(d.get("slug") or ""), number=_int_or_none(d.get("number")),
-        description=str(d.get("description") or ""), source=request.match_info["slug"], libraries=d.get("libraries"),
-        jellyfin=d.get("jellyfin"))
+        description=str(d.get("description") or ""), source=request.match_info["slug"], libraries=d.get("libraries"))
     return web.json_response({"channel": row}, status=201)
 
 

@@ -20,7 +20,6 @@ from .catalogue import CatalogueError, resolve_library
 from .channels import ChannelError, default_channel
 from .curation.service import CurationError
 from .styles import StyleError
-from .jellyfin import JellyfinError
 from .settings import CATEGORIES, CHANNEL_SECTIONS, GENRES, STATUSES
 from .youtube import YouTubeError
 
@@ -56,7 +55,7 @@ async def error_middleware(request: web.Request, handler):
         raise
     except AudienceError as e:
         return web.json_response({"error": str(e), "code": e.code, **e.extra}, status=e.status)
-    except (ChannelError, CatalogueError, StyleError, CurationError, JellyfinError) as e:
+    except (ChannelError, CatalogueError, StyleError, CurationError) as e:
         return web.json_response({"error": str(e)}, status=e.status)
     except (IngestError, ValueError) as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -97,14 +96,7 @@ async def radio_playlist(request: web.Request) -> web.Response:
 
 
 async def epg(request: web.Request) -> web.Response:
-    infos = _infos(request)
-    programmes: dict[str, list[dict]] = {}
-    for info in infos:
-        if info.get("kind") == "jellyfin":     # a Jellyfin channel's guide lists what is really planned, title by title
-            ch = request.app["channels"][info["slug"]]
-            ch.sched.ensure()
-            programmes[str(info["id"])] = [iptv.programme_entry(r) for r in ch.sched.guide(max(48, int(info.get("epg_hours") or 48)))]
-    text = iptv.xmltv(infos, base_url(request), programmes=programmes)
+    text = iptv.xmltv(_infos(request), base_url(request))
     return web.Response(text=text, content_type="application/xml", charset="utf-8",
                         headers={"Cache-Control": "no-cache"})
 
@@ -406,10 +398,10 @@ async def api_check(request: web.Request) -> web.Response:
     data = await body(request) if request.can_read_body else {}
     scope = data.get("scope", "due")
     if scope == "problem":
-        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE status NOT IN ('ok','unchecked') AND source NOT IN ('system','jellyfin') LIMIT 200")]
+        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE status NOT IN ('ok','unchecked') AND source<>'system' LIMIT 200")]
         job = app["lib"].start_check(ids)
     elif scope == "all":
-        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE source NOT IN ('system','jellyfin') ORDER BY last_checked IS NOT NULL, last_checked")]
+        ids = [r["id"] for r in app["db"].q("SELECT id FROM items WHERE source<>'system' ORDER BY last_checked IS NOT NULL, last_checked")]
         job = app["lib"].start_check(ids)
     else:
         job = app["lib"].start_check(None, int(data.get("limit") or 25))
@@ -440,7 +432,7 @@ async def api_settings_get(request: web.Request) -> web.Response:
     facets["genres"] = sorted(set(GENRES) | set(facets["genres"]))
     return web.json_response({"settings": ch.settings.all(), "channel": ch.slug,
                               "meta": {"categories": CATEGORIES, "statuses": STATUSES, **facets,
-                                       "channels": [{"slug": c.slug, "name": c.settings["channel"]["name"], "enabled": c.enabled, "kind": c.kind}
+                                       "channels": [{"slug": c.slug, "name": c.settings["channel"]["name"], "enabled": c.enabled}
                                                     for c in request.app["channels"].values()],
                                        "per_channel_sections": list(CHANNEL_SECTIONS)}})
 
@@ -486,10 +478,7 @@ async def api_logo_upload(request: web.Request) -> web.Response:
 
 
 async def api_logo_reset(request: web.Request) -> web.Response:
-    ch = channel(request)
-    ch.broadcaster.custom_logo_path.unlink(missing_ok=True)
-    if ch.kind == "jellyfin":
-        await request.app["registry"].ensure_logo(ch)      # never fall back to another channel's logo
+    channel(request).broadcaster.custom_logo_path.unlink(missing_ok=True)
     return web.json_response({"ok": True})
 
 
